@@ -11,5 +11,8 @@
 //   appId: "1:..."
 // };
 
-// Initialize Firebase (uncomment this line and the firebaseConfig object when you have your config)
+// Initialize Firebase (uncomment these lines and the firebaseConfig object when you have your config)
 // firebase.initializeApp(firebaseConfig);
+// firebase.firestore().settings({
+//   merge: true
+// });
