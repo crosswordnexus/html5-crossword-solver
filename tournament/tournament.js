@@ -88,9 +88,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 } catch (e) {}
 
+                // Check if user is completing an Email Magic Link sign-in
+                if (auth.isSignInWithEmailLink(window.location.href)) {
+                    let email = window.localStorage.getItem('emailForSignIn');
+                    if (!email) {
+                        email = window.prompt('Please confirm your email address to complete sign-in:');
+                    }
+                    if (email) {
+                        try {
+                            await auth.signInWithEmailLink(email.trim().toLowerCase(), window.location.href);
+                            window.localStorage.removeItem('emailForSignIn');
+                            window.history.replaceState({}, document.title, window.location.pathname);
+                        } catch (err) {
+                            console.error('Magic link sign-in error:', err);
+                            showLoginError('Error signing in with email link: ' + err.message);
+                        }
+                    }
+                }
+
                 auth.onAuthStateChanged(async (user) => {
                     if (user && !user.isAnonymous) {
-                        // Check if this Google user is authorized in the 'participants' collection
+                        // Check if this user is authorized in the 'participants' collection
                         try {
                             const partDoc = await db.collection(PARTICIPANTS_COLLECTION).doc(user.email.toLowerCase()).get();
                             
@@ -100,24 +118,29 @@ document.addEventListener('DOMContentLoaded', () => {
                                 const solverDoc = await solverRef.get();
                                 const authData = partDoc.data();
 
-                                if (solverDoc.exists && solverDoc.data().name) {
+                                if (solverDoc.exists && solverDoc.data().name && (authData.division || solverDoc.data().division)) {
                                     // Profile complete
                                     const sData = solverDoc.data();
-                                    currentSolver = { uid: user.uid, name: sData.name, displayName: sData.displayName, division: authData.division, email: user.email };
+                                    const currentDiv = authData.division || sData.division;
+                                    currentSolver = { uid: user.uid, name: sData.name, displayName: sData.displayName, division: currentDiv, email: user.email };
                                     
-                                    // Update participants doc with UID if it's missing (link the account)
-                                    if (!authData.uid) {
-                                        await partDoc.ref.update({ uid: user.uid, name: sData.name });
+                                    // Update participants doc with UID and division if missing (link the account)
+                                    const updateData = {};
+                                    if (!authData.uid) updateData.uid = user.uid;
+                                    if (!authData.name) updateData.name = sData.name;
+                                    if (!authData.division && currentDiv) updateData.division = currentDiv;
+                                    if (Object.keys(updateData).length > 0) {
+                                        await partDoc.ref.update(updateData);
                                     }
 
                                     loginDiv.style.display = 'none';
                                     tournamentAppDiv.style.display = 'block';
                                     renderPuzzleList();
                                 } else {
-                                    // Authorized but needs to set a name
+                                    // Authorized but needs to set a name or choose a division
                                     loginDiv.style.display = 'none';
                                     tournamentAppDiv.style.display = 'block';
-                                    renderSetupUI(user, authData);
+                                    renderSetupUI(user, authData, solverDoc.exists ? solverDoc.data() : null);
                                 }
                             } else {
                                 // Not in the authorized list
@@ -144,14 +167,68 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             /**
-             * Initializes the Google Sign-In button event listeners.
+             * Initializes the Google Sign-In and Email Magic Link button event listeners.
              */
             function initLoginForm() {
-                const btn = document.getElementById('googleSignInBtn');
-                btn.onclick = async () => {
-                    const provider = new firebase.auth.GoogleAuthProvider();
-                    try { await auth.signInWithPopup(provider); } catch (e) { showLoginError(e.message); }
-                };
+                const googleBtn = document.getElementById('googleSignInBtn');
+                if (googleBtn) {
+                    googleBtn.onclick = async () => {
+                        const provider = new firebase.auth.GoogleAuthProvider();
+                        try { await auth.signInWithPopup(provider); } catch (e) { showLoginError(e.message); }
+                    };
+                }
+
+                const sendMagicBtn = document.getElementById('sendMagicLinkBtn');
+                const magicEmailInput = document.getElementById('magicLinkEmail');
+
+                if (sendMagicBtn && magicEmailInput) {
+                    sendMagicBtn.onclick = async () => {
+                        const email = magicEmailInput.value.trim().toLowerCase();
+                        if (!email || !email.includes('@') || !email.includes('.')) {
+                            showMagicLinkStatus('Please enter a valid email address.', 'error');
+                            return;
+                        }
+
+                        sendMagicBtn.disabled = true;
+                        sendMagicBtn.textContent = 'Sending...';
+
+                        const actionCodeSettings = {
+                            url: window.location.href.split('?')[0].split('#')[0],
+                            handleCodeInApp: true
+                        };
+
+                        try {
+                            await auth.sendSignInLinkToEmail(email, actionCodeSettings);
+                            window.localStorage.setItem('emailForSignIn', email);
+                            showMagicLinkStatus(`Sign-in link sent to <strong>${email}</strong>! Check your inbox (and spam folder) to sign in.`, 'success');
+                            magicEmailInput.value = '';
+                        } catch (err) {
+                            console.error('Send magic link error:', err);
+                            showMagicLinkStatus('Failed to send sign-in link: ' + err.message, 'error');
+                        } finally {
+                            sendMagicBtn.disabled = false;
+                            sendMagicBtn.textContent = 'Send Sign-in Link';
+                        }
+                    };
+
+                    magicEmailInput.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            sendMagicBtn.click();
+                        }
+                    });
+                }
+            }
+
+            /**
+             * Displays feedback status for the Email Magic Link request.
+             */
+            function showMagicLinkStatus(msg, type = 'success') {
+                const statusDiv = document.getElementById('magicLinkStatus');
+                if (!statusDiv) return;
+                statusDiv.innerHTML = msg;
+                statusDiv.className = 'magic-link-status ' + type;
+                statusDiv.style.display = 'block';
             }
 
             /**
@@ -167,23 +244,59 @@ document.addEventListener('DOMContentLoaded', () => {
             /**
              * Renders the Participant Registration/Setup UI.
              * This screen allows the user to choose their leaderboard nickname.
-             * Their division is pre-assigned and locked.
+             * If pre-assigned, their division is locked; otherwise, they can self-select.
              * 
              * @async
              * @param {firebase.User} user - The authenticated Firebase user.
              * @param {object} authData - The authorization data retrieved from the 'participants' collection.
+             * @param {object|null} [existingSolver=null] - Existing solver profile data if any.
              * @returns {Promise<void>}
              */
-            async function renderSetupUI(user, authData) {
+            async function renderSetupUI(user, authData, existingSolver = null) {
                 activeView = 'setup';
+                const preassignedDivision = (authData.division && authData.division.trim()) ? authData.division.trim() : null;
+                let selectedDivision = preassignedDivision;
+
+                let availableDivisions = ['Easier', 'Harder', 'Pairs'];
+                if (!preassignedDivision) {
+                    try {
+                        const divDoc = await db.collection(CONFIG_COLLECTION).doc('divisions').get();
+                        if (divDoc.exists && Array.isArray(divDoc.data().list) && divDoc.data().list.length > 0) {
+                            availableDivisions = divDoc.data().list;
+                        }
+                    } catch (e) {
+                        console.error('Error fetching divisions:', e);
+                    }
+                }
+
+                const defaultName = (existingSolver && existingSolver.name) ? existingSolver.name : '';
+
                 tournamentContentDiv.innerHTML = `
                     <div class="setup-container">
                         <h2>Finish Registration</h2>
-                        <p>You are authorized for the <strong>${authData.division}</strong> division.</p>
+                        <p>${preassignedDivision ? `You are authorized for the <strong>${preassignedDivision}</strong> division.` : 'Please select your tournament division and enter your leaderboard nickname.'}</p>
                         <div id="setupError" class="error-message"></div>
+                        ${!preassignedDivision ? `
+                            <div class="form-group">
+                                <label>Select Division:</label>
+                                <div class="division-grid" id="divisionPicker">
+                                    ${availableDivisions.map(d => `
+                                        <div class="division-card" data-division="${d}">
+                                            <h4>${d}</h4>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
                         <div class="form-group">
                             <label for="solverName">Leaderboard Nickname:</label>
-                            <input type="text" id="solverName" placeholder="Enter your display name" maxlength="30">
+                            <input type="text" id="solverName" placeholder="Enter your display name" maxlength="30" value="${defaultName}">
+                        </div>
+                        <div class="form-group consent-group">
+                            <label>
+                                <input type="checkbox" id="agreeTerms" ${existingSolver && existingSolver.agreedToTerms ? 'checked' : ''}>
+                                <span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Tournament Rules &amp; Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, and consent to having my nickname and scores displayed on the leaderboard.</span>
+                            </label>
                         </div>
                         <div class="setup-actions">
                             <button id="completeSetupBtn" class="primary-btn">Start Tournament</button>
@@ -191,26 +304,62 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 `;
 
+                if (!preassignedDivision) {
+                    const cards = tournamentContentDiv.querySelectorAll('.division-card');
+                    cards.forEach(card => {
+                        card.onclick = () => {
+                            cards.forEach(c => c.classList.remove('selected'));
+                            card.classList.add('selected');
+                            selectedDivision = card.dataset.division;
+                            const errorDiv = document.getElementById('setupError');
+                            if (errorDiv) errorDiv.style.display = 'none';
+                        };
+                    });
+                }
+
                 document.getElementById('completeSetupBtn').onclick = async () => {
+                    const errorDiv = document.getElementById('setupError');
+                    if (!selectedDivision) {
+                        errorDiv.textContent = 'Please select a division.';
+                        errorDiv.style.display = 'block';
+                        return;
+                    }
+
                     const name = document.getElementById('solverName').value.trim();
-                    if (!name) return;
+                    if (!name) {
+                        errorDiv.textContent = 'Please enter a leaderboard nickname.';
+                        errorDiv.style.display = 'block';
+                        return;
+                    }
+
+                    const agreeCheckbox = document.getElementById('agreeTerms');
+                    if (!agreeCheckbox || !agreeCheckbox.checked) {
+                        errorDiv.textContent = 'You must agree to the Tournament Rules, Terms, and Privacy Policy to continue.';
+                        errorDiv.style.display = 'block';
+                        return;
+                    }
 
                     const displayName = `${name} (#${user.uid.substring(0, 4)})`;
                     try {
-                        // Create Solver Profile
+                        // Create or update Solver Profile
                         await db.collection(SOLVERS_COLLECTION).doc(user.uid).set({
-                            name, displayName, email: user.email.toLowerCase(),
-                            division: authData.division, uid: user.uid,
+                            name, displayName,
+                            division: selectedDivision, uid: user.uid,
+                            agreedToTerms: true,
+                            agreedToTermsAt: firebase.firestore.FieldValue.serverTimestamp(),
                             createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                        });
+                        }, { merge: true });
                         // Link Participant entry
                         await db.collection(PARTICIPANTS_COLLECTION).doc(user.email.toLowerCase()).update({
-                            uid: user.uid, name: name
+                            uid: user.uid, name: name, division: selectedDivision
                         });
 
-                        currentSolver = { uid: user.uid, name, displayName, division: authData.division, email: user.email };
+                        currentSolver = { uid: user.uid, name, displayName, division: selectedDivision, email: user.email };
                         renderPuzzleList();
-                    } catch (e) { Toast.error('Save failed: ' + e.message); }
+                    } catch (e) {
+                        if (window.Toast) Toast.error('Save failed: ' + e.message);
+                        else alert('Save failed: ' + e.message);
+                    }
                 };
             }
 
@@ -341,8 +490,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('backPuz').onclick = renderPuzzleList;
                 
                 try {
-                    const puzzlesSnapshot = await db.collection(PUZZLES_COLLECTION).where('isWarmup', '==', false).orderBy('puzzleNumber', 'asc').get();
-                    const tPuzzles = []; puzzlesSnapshot.forEach(doc => tPuzzles.push({ id: doc.id, ...doc.data() }));
+                    const puzzlesSnapshot = await db.collection(PUZZLES_COLLECTION)
+                        .where('status', 'in', ['available', 'locked'])
+                        .orderBy('puzzleNumber', 'asc')
+                        .get();
+                    const tPuzzles = [];
+                    puzzlesSnapshot.forEach(doc => {
+                        const data = doc.data();
+                        if (!data.isWarmup) tPuzzles.push({ id: doc.id, ...data });
+                    });
                     const divDoc = await db.collection(CONFIG_COLLECTION).doc('divisions').get();
                     const avDivs = (divDoc.exists && divDoc.data().list) ? divDoc.data().list : ['Easier', 'Harder', 'Pairs'];
                     const filter = document.getElementById('divFilter');
@@ -368,23 +524,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
             /**
              * Post-message communication channel receiver.
-             * Receives solution events dispatched from the solver iframe (`solve.html`).
+             * Receives solution events dispatched from the solver tab (`solve.html`).
              */
             window.addEventListener('message', async (event) => {
                 if (event.data && event.data.type === 'CROSSWORD_SOLVED') {
-                    const { puzzleId, timeTakenSeconds, correctWords, totalWords, submittedGrid, gridWidth, gridHeight } = event.data;
+                    const { puzzleId, timeTakenSeconds, correctWords, totalWords, submittedGrid, gridWidth, gridHeight, scoreInfo: incomingScoreInfo, scoreSubmitted } = event.data;
                     try {
                         const pDoc = await db.collection(PUZZLES_COLLECTION).doc(puzzleId).get();
                         if (pDoc.exists) {
-                            const scoreInfo = calculateScore({ words: Array(parseInt(correctWords)).fill({ isCorrect:()=>true }).concat(Array(Math.max(0, parseInt(totalWords)-parseInt(correctWords))).fill({ isCorrect:()=>false })) }, pDoc.data(), parseInt(timeTakenSeconds));
+                            const pData = { id: pDoc.id, ...pDoc.data() };
+                            const scoreInfo = incomingScoreInfo || calculateScore({ words: Array(parseInt(correctWords)).fill({ isCorrect:()=>true }).concat(Array(Math.max(0, parseInt(totalWords)-parseInt(correctWords))).fill({ isCorrect:()=>false })) }, pData, parseInt(timeTakenSeconds));
                             if (submittedGrid) {
                                 scoreInfo.submittedGrid = submittedGrid;
                                 scoreInfo.gridWidth = gridWidth;
                                 scoreInfo.gridHeight = gridHeight;
                             }
-                            await submitPuzzle({ id: pDoc.id, ...pDoc.data() }, scoreInfo);
+
+                            if (scoreSubmitted) {
+                                // Already saved to Firestore / localStorage directly by solve.html
+                                showSubmissionResult(scoreInfo, pData.isWarmup);
+                            } else {
+                                // Fallback submission if solve.html was unable to write directly
+                                await submitPuzzle(pData, scoreInfo);
+                            }
                         }
-                    } catch (e) {}
+                    } catch (e) {
+                        console.error('Error handling crossword submission message:', e);
+                    }
                 }
             });
 
@@ -404,16 +570,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Automatically prepend directory if not already present
                 let path = filename;
-                if (!path.startsWith('./') && !path.startsWith('../')) {
+                if (!path.startsWith('./') && !path.startsWith('../') && !path.startsWith('http://') && !path.startsWith('https://')) {
                     path = './puzzles/' + filename;
                 }
 
                 const url = new URL('solve.html', window.location.href);
-                url.searchParams.set('puzzle', path);
 
                 const config = { 
+                    puzzle_file: {
+                        url: path,
+                        type: path.slice(path.lastIndexOf('.') + 1)
+                    },
                     tournament_mode: true, 
                     puzzle_id: puzzleData.id, 
+                    puzzle_name: puzzleData.name || '',
+                    puzzle_number: puzzleData.puzzleNumber ?? null,
+                    solver_name: (currentSolver && (currentSolver.displayName || currentSolver.name)) || '',
+                    division: (currentSolver && currentSolver.division) || '',
                     time_limit: puzzleData.timeLimitSeconds, 
                     is_warmup: !!puzzleData.isWarmup,
                     color_selected: branding.color_selected,
@@ -421,8 +594,215 @@ document.addEventListener('DOMContentLoaded', () => {
                     scoring: scoringRules
                 };
 
-                url.searchParams.set('config', btoa(JSON.stringify(config)));
+                // Safe base64 encoding (escapes unicode to \uXXXX to prevent btoa character errors)
+                const jsonStr = JSON.stringify(config).replace(/[\u007f-\uffff]/g, c => '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4));
+                url.searchParams.set('config', btoa(jsonStr));
                 window.open(url.toString(), '_blank');
+            }
+
+            /**
+             * Resolves full puzzle document data including secret files if needed.
+             * @async
+             * @param {string} puzzleId - The puzzle ID.
+             * @returns {Promise<object|null>}
+             */
+            async function getFullPuzzleData(puzzleId) {
+                const pDoc = await db.collection(PUZZLES_COLLECTION).doc(puzzleId).get();
+                if (!pDoc.exists) {
+                    if (window.Toast) Toast.error('Puzzle not found.');
+                    return null;
+                }
+                const pData = { id: pDoc.id, ...pDoc.data() };
+                if (!pData.filesByDivision && !pData.filePath) {
+                    try {
+                        const secDoc = await db.collection(PUZZLES_COLLECTION).doc(puzzleId).collection('secret').doc('files').get();
+                        if (secDoc.exists) {
+                            Object.assign(pData, secDoc.data());
+                        }
+                    } catch (err) {
+                        console.error('Could not fetch secret puzzle files:', err);
+                        if (window.Toast) Toast.error('Could not access puzzle file. Please verify puzzle is open.');
+                        return null;
+                    }
+                }
+                return pData;
+            }
+
+            /**
+             * Configures parameters and redirects user to index.html in review mode
+             * with check and reveal buttons disabled.
+             * 
+             * @param {object} puzzleData - Identity and settings metadata for the puzzle.
+             */
+            function reviewPuzzle(puzzleData) {
+                let filename = null;
+                if (puzzleData.filesByDivision && currentSolver && currentSolver.division) {
+                    filename = puzzleData.filesByDivision[currentSolver.division] || puzzleData.filesByDivision.default;
+                }
+                if (!filename) filename = puzzleData.filePath || puzzleData.fileName;
+                if (!filename) {
+                    if (window.Toast) Toast.error('Puzzle file not found.');
+                    return;
+                }
+
+                let puzzleParam;
+                if (filename.startsWith('http://') || filename.startsWith('https://')) {
+                    puzzleParam = filename;
+                } else {
+                    let clean = filename.replace(/^\.?\/+/, '');
+                    if (clean.startsWith('tournament/puzzles/')) {
+                        puzzleParam = clean;
+                    } else if (clean.startsWith('puzzles/')) {
+                        puzzleParam = 'tournament/' + clean;
+                    } else {
+                        puzzleParam = 'tournament/puzzles/' + clean;
+                    }
+                }
+
+                const solverUrl = new URL('../index.html', window.location.href);
+
+                const config = {
+                    puzzle_file: {
+                        url: puzzleParam,
+                        type: puzzleParam.slice(puzzleParam.lastIndexOf('.') + 1)
+                    },
+                    color_selected: branding.color_selected,
+                    color_word: branding.color_word,
+                    has_reveal: false,
+                    has_check: false
+                };
+
+                const jsonStr = JSON.stringify(config).replace(/[\u007f-\uffff]/g, c => '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4));
+                solverUrl.searchParams.set('config', btoa(jsonStr));
+                window.open(solverUrl.toString(), '_blank');
+            }
+
+            /**
+             * Formats serialized submittedGrid string into monospace HTML.
+             * @param {string} gridStr - Flat string of grid cells.
+             * @param {number} width - Grid width.
+             * @param {number} height - Grid height.
+             * @returns {string} Formatted HTML.
+             */
+            function formatSubmittedGrid(gridStr, width, height) {
+                if (!gridStr || !width || !height) return '';
+                let out = '';
+                for (let r = 0; r < height; r++) {
+                    const rowStr = gridStr.slice(r * width, (r + 1) * width);
+                    let rowHtml = '';
+                    for (let c = 0; c < rowStr.length; c++) {
+                        const ch = rowStr[c] || '.';
+                        if (ch === '.') {
+                            rowHtml += `<span class="g-block">.</span>`;
+                        } else if (ch === '_') {
+                            rowHtml += `<span class="g-blank">_</span>`;
+                        } else if (ch === '*') {
+                            rowHtml += `<span class="g-rebus">*</span>`;
+                        } else if (ch >= 'a' && ch <= 'z') {
+                            rowHtml += `<span class="g-wrong">${ch.toUpperCase()}</span>`;
+                        } else {
+                            rowHtml += ch;
+                        }
+                    }
+                    out += rowHtml + (r < height - 1 ? '\n' : '');
+                }
+                return out;
+            }
+
+            /**
+             * Opens a modal showing the participant's submitted grid snapshot.
+             * @param {object} puzzle - The tournament puzzle.
+             * @param {object} scoreData - The solver's submission record.
+             */
+            function showSubmittedGridModal(puzzle, scoreData) {
+                const modalOverlay = document.createElement('div');
+                modalOverlay.className = 'modal-overlay';
+
+                const minutes = Math.floor(scoreData.timeTaken / 60);
+                const seconds = scoreData.timeTaken % 60;
+                const hasGrid = Boolean(scoreData.submittedGrid && scoreData.gridWidth && scoreData.gridHeight);
+                const preStyle = (scoreData.gridWidth >= 21)
+                    ? 'font-size: 11px; line-height: 1.18; letter-spacing: 1.8px;'
+                    : 'font-size: 13.5px; line-height: 1.22; letter-spacing: 2.5px;';
+
+                const gridContent = hasGrid
+                    ? formatSubmittedGrid(scoreData.submittedGrid, scoreData.gridWidth, scoreData.gridHeight)
+                    : '';
+
+                modalOverlay.innerHTML = `
+                    <div class="review-grid-modal">
+                        <h3>
+                            <span>#${puzzle.puzzleNumber}: ${puzzle.name}</span>
+                        </h3>
+                        <div class="review-grid-stats">
+                            <div class="review-stat-box">
+                                <div class="review-stat-label">Total Score</div>
+                                <div class="review-stat-val">${scoreData.totalScore}</div>
+                            </div>
+                            <div class="review-stat-box">
+                                <div class="review-stat-label">Accuracy</div>
+                                <div class="review-stat-val">${scoreData.correctWords ?? 0}/${scoreData.totalWords ?? 0}</div>
+                            </div>
+                            <div class="review-stat-box">
+                                <div class="review-stat-label">Time</div>
+                                <div class="review-stat-val">${minutes}m ${seconds}s</div>
+                            </div>
+                        </div>
+
+                        ${hasGrid ? `
+                        <div class="solver-grid-container">
+                            <div class="grid-preview-header">
+                                <span>Your Submitted Grid</span>
+                                <span class="grid-preview-dims">${scoreData.gridWidth} × ${scoreData.gridHeight}</span>
+                            </div>
+                            <pre class="solver-grid-pre" style="${preStyle}">${gridContent}</pre>
+                            <div class="grid-legend">
+                                <span class="legend-item"><span class="g-wrong" style="padding:0 3px;">A</span> Incorrect</span>
+                                <span class="legend-item"><span class="g-blank" style="padding:0 3px;">_</span> Blank</span>
+                                <span class="legend-item"><span class="g-block">.</span> Block</span>
+                            </div>
+                        </div>
+                        ` : `
+                        <div style="text-align: center; color: #64748b; padding: 20px; font-style: italic;">
+                            No grid snapshot was recorded for this submission.
+                        </div>
+                        `}
+
+                        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+                            <button type="button" class="secondary-btn review-modal-btn">Review in Solver</button>
+                            <button type="button" class="primary-btn close-modal-btn">Close</button>
+                        </div>
+                    </div>
+                `;
+
+                document.body.appendChild(modalOverlay);
+
+                const close = () => {
+                    if (modalOverlay.parentNode) {
+                        modalOverlay.parentNode.removeChild(modalOverlay);
+                    }
+                    document.removeEventListener('keydown', handleEsc);
+                };
+
+                const handleEsc = (e) => {
+                    if (e.key === 'Escape') close();
+                };
+
+                const reviewBtn = modalOverlay.querySelector('.review-modal-btn');
+                if (reviewBtn) {
+                    reviewBtn.onclick = async () => {
+                        const pData = await getFullPuzzleData(puzzle.id);
+                        if (pData) {
+                            reviewPuzzle(pData);
+                        }
+                    };
+                }
+
+                modalOverlay.querySelector('.close-modal-btn').onclick = close;
+                modalOverlay.onclick = (e) => {
+                    if (e.target === modalOverlay) close();
+                };
+                document.addEventListener('keydown', handleEsc);
             }
 
             /**
@@ -482,7 +862,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             const isS = subs.has(p.id) || completedWarmups.includes(p.id);
                             const isL = p.status === 'locked', li = document.createElement('li');
                             li.className = `${isS?'submitted':''} ${isL?'locked':''}`;
-                            li.innerHTML = `<div class="puzzle-info"><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${isS?'<button data-id="'+p.id+'" class="start-puzzle-btn resume-btn">Review Warm-up</button>':isL?'<span class="status-tag locked">Locked</span>':'<button data-id="'+p.id+'" class="start-puzzle-btn">Start Warm-up</button>'}</div>`;
+                            li.innerHTML = `<div class="puzzle-info"><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${isS?'<button data-id="'+p.id+'" class="review-puzzle-btn secondary-btn resume-btn">Review Warm-up</button>':isL?'<span class="status-tag locked">Locked</span>':'<button data-id="'+p.id+'" class="start-puzzle-btn">Start Warm-up</button>'}</div>`;
                             ul.appendChild(li);
                         });
                     } else wS.innerHTML = '';
@@ -504,6 +884,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <div class="submission-stats">
                                         <span class="status-tag">Submitted</span>
                                         <div class="score-summary">${statsText}</div>
+                                        <button type="button" data-id="${p.id}" class="review-puzzle-btn secondary-btn btn-sm" style="margin-top: 5px;">Review Puzzle</button>
                                     </div>
                                 `;
                             } else if (isL) {
@@ -513,20 +894,48 @@ document.addEventListener('DOMContentLoaded', () => {
                             }
 
                             li.innerHTML = `<div class="puzzle-info"><span class="puz-num">#${p.puzzleNumber}</span><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${statusHtml}</div>`;
+
+                            if (isS) {
+                                li.style.cursor = 'pointer';
+                                li.onclick = (e) => {
+                                    if (e.target.tagName === 'BUTTON') return;
+                                    showSubmittedGridModal(p, scoreData);
+                                };
+                            }
+
                             ul.appendChild(li);
                         });
                     } else tS.innerHTML = `<h3>Tournament Puzzles</h3><p>No puzzles yet.</p>`;
 
                     document.querySelectorAll('.start-puzzle-btn').forEach(btn => {
                         btn.onclick = async () => {
-                            const pDoc = await db.collection(PUZZLES_COLLECTION).doc(btn.dataset.id).get();
-                            if (pDoc.exists) loadPuzzle({ id: pDoc.id, ...pDoc.data() });
+                            const pData = await getFullPuzzleData(btn.dataset.id);
+                            if (pData) {
+                                loadPuzzle(pData);
+                            }
+                        };
+                    });
+
+                    document.querySelectorAll('.review-puzzle-btn').forEach(btn => {
+                        btn.onclick = async (e) => {
+                            e.stopPropagation();
+                            const pData = await getFullPuzzleData(btn.dataset.id);
+                            if (pData) {
+                                reviewPuzzle(pData);
+                            }
                         };
                     });
                 });
             }
 
             initSolver();
+
+            // Refresh puzzle list automatically when returning to the dashboard tab
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && activeView === 'puzzles' && currentSolver) {
+                    renderPuzzleList();
+                }
+            });
         } catch (e) { console.error(e); }
     }
 });
