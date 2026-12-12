@@ -12,6 +12,7 @@ import { CluesGroup } from './CluesGroup.js';
 import { Word } from './Word.js';
 import { STORAGE_KEY } from './constants.js';
 import { getShadeHighlightColor } from './colors.js';
+import { escapePlain } from './utils.js';
 
 const ERR_FILE_LOAD = 'Error loading file';
 
@@ -413,7 +414,7 @@ export function parsePuzzle(data) {
       div.dataset.groupId = group.id;
 
       div.innerHTML = `
-        <div class="cw-clues-title">${group.title}</div>
+        <div class="cw-clues-title">${escapePlain(group.title)}</div>
         <div class="cw-clues-items"></div>
       `;
 

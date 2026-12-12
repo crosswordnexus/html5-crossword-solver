@@ -14,7 +14,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 **/
 
 import { updateCSS, getShadeHighlightColor, cellFillColor, cellFontColor } from './colors.js';
-import { isCorrect, escape, resizeText } from './utils.js';
+import { isCorrect, escape, escapePlain, escapeText, resizeText } from './utils.js';
 import { CluesGroup } from './CluesGroup.js';
 import { Word } from './Word.js';
 import { keyPressed, mouseClicked, clueClicked, backspace, enterLetter } from './input.js';
@@ -235,25 +235,6 @@ import {
         }
       }
     }
-
-    /**
-     * Sanitize HTML in the given string, except the simplest no-attribute
-     * formatting tags.
-     */
-    const entityMap = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-      '/': '&#x2F;',
-      '`': '&#x60;',
-      '=': '&#x3D;',
-    };
-    const escapeRegex = new RegExp(
-      `</?(i|b|em|strong|span|br|p)>|[&<>"'\`=\\/]`,
-      'g'
-    );
 
     const CrosswordNexus = {
       createCrossword: function(parent, user_config) {
@@ -634,18 +615,18 @@ import {
        */
       completeLoad() {
         $('.cw-header').html(`
-          <span class="cw-title">${escape(this.title)}</span>
+          <span class="cw-title">${escapePlain(this.title)}</span>
           <span class="cw-header-separator">&nbsp;•&nbsp;</span>
-          <span class="cw-author">${escape(this.author)}</span>
+          <span class="cw-author">${escapePlain(this.author)}</span>
           ${
             this.notepad
               ? `<button class="cw-button cw-button-notepad">
-                   <span class="cw-button-icon">📝</span> ${this.config.notepad_name}
+                   <span class="cw-button-icon">📝</span> ${escapeText(this.config.notepad_name)}
                  </button>`
               : ''
           }
           <span class="cw-flex-spacer"></span>
-          <span class="cw-copyright">${escape(this.copyright)}</span>
+          <span class="cw-copyright">${escapePlain(this.copyright)}</span>
         `);
 
         this.notepad_icon = this.root.find('.cw-button-notepad');
@@ -688,12 +669,12 @@ import {
             let cluesHtml = '<div class="unmatched-clues-modal-wrapper">';
             const groupsToShow = (this.clueGroups || []).filter(g => g.isFake);
             groupsToShow.forEach(group => {
-              cluesHtml += `<div class="unmatched-clue-group-title">${group.title}</div><div class="unmatched-clues-list">`;
+              cluesHtml += `<div class="unmatched-clue-group-title">${escapePlain(group.title)}</div><div class="unmatched-clues-list">`;
               group.clues.forEach(clue => {
                 const isCompleted = clue.fakeClueCompleted ? 'completed' : '';
-                cluesHtml += `<div class="unmatched-clue-item ${isCompleted}" data-word="${clue.wordId}" data-clues="${group.id}">
-                  <span class="unmatched-clue-number">${clue.number}</span>
-                  <span class="unmatched-clue-text">${clue.text}</span>
+                cluesHtml += `<div class="unmatched-clue-item ${isCompleted}" data-word="${escapeText(clue.wordId)}" data-clues="${escapeText(group.id)}">
+                  <span class="unmatched-clue-number">${escapePlain(clue.number)}</span>
+                  <span class="unmatched-clue-text">${escape(clue.text)}</span>
                 </div>`;
               });
               cluesHtml += '</div>';
@@ -717,7 +698,9 @@ import {
                 clue.fakeClueCompleted = !clue.fakeClueCompleted;
                 target.toggleClass('completed', clue.fakeClueCompleted);
                 // Also update the hidden clue in the main holder if it exists
-                const mainClue = $(`.cw-clues-holder [data-word="${wordId}"][data-clues="${groupId}"]`);
+                const mainClue = $('.cw-clues-holder [data-word][data-clues]').filter(function() {
+                  return $(this).attr('data-word') === wordId && $(this).attr('data-clues') === groupId;
+                });
                 if (mainClue.length) {
                   mainClue.toggleClass('completed', clue.fakeClueCompleted);
                 }

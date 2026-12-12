@@ -22,8 +22,80 @@ export function isCorrect(entry, solution, strictRebus) {
   }
 }
 
+const ALLOWED_FORMATTING_TAGS = new Set(['I', 'B', 'SUP', 'SUB', 'SPAN']);
+const STRIP_CONTENT_TAGS = new Set([
+  'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE'
+]);
+const SAFE_CLASS_RE = /^[a-zA-Z0-9 _-]+$/;
+
+/**
+ * Strictly escapes plain text for safe insertion into HTML content or quoted attributes.
+ */
+export function escapeText(string) {
+  if (string === null || string === undefined) return '';
+  return String(string)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function serializeSanitizedNode(node, allowFormatting) {
+  if (node.nodeType === 3) {
+    return escapeText(node.nodeValue);
+  }
+  if (node.nodeType !== 1) {
+    return '';
+  }
+  const tag = node.tagName.toUpperCase();
+  if (STRIP_CONTENT_TAGS.has(tag)) {
+    return '';
+  }
+  let inner = '';
+  for (const child of node.childNodes) {
+    inner += serializeSanitizedNode(child, allowFormatting);
+  }
+  if (allowFormatting && ALLOWED_FORMATTING_TAGS.has(tag)) {
+    const lower = tag.toLowerCase();
+    const cls = node.getAttribute('class');
+    if (cls && SAFE_CLASS_RE.test(cls)) {
+      return `<${lower} class="${escapeText(cls)}">${inner}</${lower}>`;
+    }
+    return `<${lower}>${inner}</${lower}>`;
+  }
+  return inner;
+}
+
+function sanitizeHtml(string, allowFormatting) {
+  if (string === null || string === undefined) return '';
+  const str = String(string);
+  if (!str) return '';
+  if (typeof DOMParser === 'undefined') {
+    return escapeText(str);
+  }
+  const doc = new DOMParser().parseFromString(str, 'text/html');
+  let out = '';
+  for (const child of doc.body.childNodes) {
+    out += serializeSanitizedNode(child, allowFormatting);
+  }
+  return out;
+}
+
+/**
+ * Idempotent sanitizer for plain-text puzzle fields (strips all HTML tags without
+ * double-escaping existing HTML entities such as `&amp;`).
+ */
+export function escapePlain(string) {
+  return sanitizeHtml(string, false);
+}
+
+/**
+ * Idempotent sanitizer for clue/description strings: allows safe inline formatting tags
+ * (<i>, <b>, <sup>, <sub>, <span> with safe class) and strips everything else.
+ */
 export function escape(string) {
-  return string || '';
+  return sanitizeHtml(string, true);
 }
 
 const maxClueSizes = [
