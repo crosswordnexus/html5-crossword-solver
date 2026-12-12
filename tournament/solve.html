@@ -309,7 +309,7 @@
                             gridHeight: height,
                             scoreInfo: scoreInfo,
                             scoreSubmitted: savedDirectly
-                        }, '*');
+                        }, window.location.origin);
                     } catch (e) {
                         console.warn('Could not postMessage to opener:', e);
                     }

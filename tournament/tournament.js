@@ -538,6 +538,7 @@ document.addEventListener('DOMContentLoaded', () => {
              * Receives solution events dispatched from the solver tab (`solve.html`).
              */
             window.addEventListener('message', async (event) => {
+                if (event.origin !== window.location.origin) return;
                 if (event.data && event.data.type === 'CROSSWORD_SOLVED') {
                     const { puzzleId, timeTakenSeconds, correctWords, totalWords, submittedGrid, gridWidth, gridHeight, scoreInfo: incomingScoreInfo, scoreSubmitted } = event.data;
                     try {
