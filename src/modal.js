@@ -9,7 +9,7 @@
  */
 
 import { IS_MOBILE } from './constants.js';
-import { escape } from './utils.js';
+import { escape, escapePlain, escapeText } from './utils.js';
 
 export function createModalBox(title, content, button_text = 'Close') {
   // Set the contents of the modal box
@@ -17,13 +17,13 @@ export function createModalBox(title, content, button_text = 'Close') {
   <div class="modal-content">
     <div class="modal-header">
       <span class="modal-close">&times;</span>
-      <span class="modal-title">${title}</span>
+      <span class="modal-title">${escapeText(title)}</span>
     </div>
     <div class="modal-body">
       ${content}
     </div>
     <div class="modal-footer">
-      <button class="cw-button" id="modal-button">${button_text}</button>
+      <button class="cw-button" id="modal-button">${escapeText(button_text)}</button>
     </div>
   </div>`;
   // Set this to be the contents of the container modal div
@@ -277,9 +277,9 @@ export function showInfo() {
   this.createModalBox(
     'Info',
     `
-      <p><b>${escape(this.title)}</b></p>
-      <p>${escape(this.author)}</p>
-      <p><i>${escape(this.copyright)}</i></p>
+      <p><b>${escapePlain(this.title)}</b></p>
+      <p>${escapePlain(this.author)}</p>
+      <p><i>${escapePlain(this.copyright)}</i></p>
     `
   );
 }

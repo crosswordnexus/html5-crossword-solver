@@ -3,6 +3,9 @@
 # (the parent directory of the 'tournament' folder) to host the tournament
 # directly at your domain root (e.g., https://tournament.crosswordnexus.com)
 
+# Disable public directory listings (especially important for tournament/puzzles/)
+Options -Indexes
+
 RewriteEngine On
 RewriteBase /
 

@@ -36,67 +36,77 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Checks if the user is in the 'admins' collection
-    function isAdmin() {
+    // Checks that the user is signed in with a verified, non-empty email (Google OAuth or Email Link)
+    function isVerifiedAuth() {
       return request.auth != null &&
              request.auth.token != null &&
-             request.auth.token.email != null &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0 &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Checks if the user is in the 'admins' collection
+    function isAdmin() {
+      return isVerifiedAuth() &&
              exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
     }
 
-    // Puzzles: Public metadata readable when available or locked; Admin can modify
+    // Checks if the user is in the 'participants' whitelist
+    function isParticipant() {
+      return isVerifiedAuth() &&
+             exists(/databases/$(database)/documents/participants/$(request.auth.token.email.lower()));
+    }
+
+    // Puzzles: Readable by Admins or whitelisted Participants when available/locked; Admin can modify
     match /puzzles/{puzzleId} {
-      allow read: if isAdmin() || (request.auth != null && resource.data.status in ['available', 'locked']);
+      allow read: if isAdmin() || (isParticipant() && resource.data.status in ['available', 'locked']);
       allow write: if isAdmin();
 
-      // Protected puzzle files: only accessible if admin OR (authenticated user AND status is 'available')
+      // Protected puzzle files: only accessible if Admin OR (whitelisted Participant AND status is 'available')
       match /secret/{secretDoc} {
-        allow read: if isAdmin() || (request.auth != null && resource.data.status == 'available');
+        allow read: if isAdmin() || (isParticipant() && resource.data.status == 'available');
         allow write: if isAdmin();
       }
     }
 
     // Config: Publicly readable for tournament title and divisions
-    // (NOTE: If you want a private leaderboard, change to 'allow read: if request.auth != null;')
+    // (NOTE: If you want a private leaderboard, change to 'allow read: if isAdmin() || isParticipant();')
     match /tournament_config/{config} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Admins list: Users can read their own status, only Admins can manage
+    // Admins list: Verified users can read their own status, only Admins can manage
     match /admins/{email} {
-      allow read: if request.auth != null &&
-                     request.auth.token.email != null &&
+      allow read: if isVerifiedAuth() &&
                      request.auth.token.email.lower() == email.lower();
       allow read, write: if isAdmin();
     }
 
-    // Participants list: Admins manage, Users can read/link their own record
+    // Participants list: Admins manage, verified users can read/link their own record
     match /participants/{emailId} {
-      allow read: if request.auth != null &&
-                     request.auth.token.email != null &&
+      allow read: if isVerifiedAuth() &&
                      request.auth.token.email.lower() == emailId.lower();
 
       // Allow users to update their own record (to link their UID/Name)
-      allow update: if request.auth != null &&
-                       request.auth.token.email != null &&
+      allow update: if isVerifiedAuth() &&
                        request.auth.token.email.lower() == emailId.lower();
 
       allow read, write: if isAdmin();
     }
 
-    // Solver Profiles: Users manage their own, Admins can manage all
+    // Solver Profiles: Whitelisted participants manage their own, Admins can manage all
     match /solvers/{uid} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow read: if isAdmin() || (isParticipant() && request.auth.uid == uid);
+      allow write: if isAdmin() || (isParticipant() && request.auth.uid == uid);
     }
 
-    // Scores: Publicly readable for live spectator standings, Users create their own, Admins can manage all
-    // (NOTE: If you want a private leaderboard, change to 'allow read: if request.auth != null;')
+    // Scores: Publicly readable for live spectator standings, whitelisted Participants create their own, Admins can manage all
+    // (NOTE: If you want a private leaderboard, change to 'allow read: if isAdmin() || isParticipant();')
     match /scores/{scoreId} {
       allow read: if true;
       allow write: if isAdmin();
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.uid;
+      allow create: if isParticipant() && request.auth.uid == request.resource.data.uid;
     }
   }
 }
@@ -194,9 +204,9 @@ You need to upload the **entire project folder** to your web server (via FTP, CP
 
 ### 2. Uploading Puzzles
 Every time you have a new puzzle for the tournament:
-1.  Upload the file (e.g., `round1.ipuz`) into the **`tournament/puzzles/`** folder on your server.
+1.  Upload the file (e.g., `round1_a7f3c9.ipuz`) into the **`tournament/puzzles/`** folder on your server. *(Tip: use non-guessable filenames and ensure directory indexing is disabled on your web server—`Options -Indexes` in `_htaccess.txt`—so upcoming puzzle files cannot be discovered before you mark them `available`.)*
 2.  Go to your **Admin Dashboard > Puzzles** tab.
-3.  Add the puzzle metadata and enter the filename (`round1.ipuz`).
+3.  Add the puzzle metadata and enter the filename (`round1_a7f3c9.ipuz`).
 4.  Click **"Check"** to make sure the dashboard can "see" the file you just uploaded.
 
 ### 3. Sharing the Link

@@ -9,7 +9,7 @@
  */
 
 import { IS_MOBILE, SKIP_UP, SKIP_DOWN, SKIP_LEFT, SKIP_RIGHT } from './constants.js';
-import { escape, resizeText } from './utils.js';
+import { escape, escapePlain, resizeText } from './utils.js';
 
 /**
  * Cycle to the next word in words_list containing the selected cell.
@@ -92,7 +92,7 @@ export function setActiveWord(word) {
     } else {
       this.top_text.html(`
         <span class="cw-clue-number">
-          ${escape(word.clue.number)}
+          ${escapePlain(word.clue.number)}
         </span>
         <span class="cw-clue-text">
           ${escape(word.clue.text)}

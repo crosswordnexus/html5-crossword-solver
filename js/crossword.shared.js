@@ -3,9 +3,91 @@
  * Namespace: CrosswordShared
  */
 window.CrosswordShared = {
+  sanitizePuzzleUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return null;
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    try {
+      const resolved = new URL(trimmed, window.location.href);
+      if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+        return null;
+      }
+      return trimmed;
+    } catch {
+      return null;
+    }
+  },
+
+  sanitizeUrlConfig(rawConfig) {
+    if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
+      return {};
+    }
+    const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    const COLOR_KEYS = new Set([
+      'color_selected', 'color_word', 'color_none',
+      'background_color_clue', 'font_color_fill'
+    ]);
+    const BOOLEAN_KEYS = new Set([
+      'skip_filled_letters', 'timer_autostart', 'show_timer_option',
+      'allow_timer_toggle', 'has_reveal', 'has_check', 'confetti_enabled',
+      'dark_mode_enabled', 'gray_completed_clues', 'downsOnly', 'kelsey',
+      'replace_circles', 'tournament_mode', 'is_warmup'
+    ]);
+    const NUMBER_KEYS = new Set([
+      'bar_linewidth', 'min_sidebar_clue_width', 'save_game_limit',
+      'time_limit', 'puzzle_number'
+    ]);
+    const STRING_KEYS = new Set([
+      'arrow_direction', 'space_bar', 'after_completing_word', 'tab_key',
+      'notepad_name', 'puzzle_id', 'puzzle_name', 'solver_name', 'division'
+    ]);
+    const SCORING_KEYS = new Set([
+      'pointsPerWord', 'timeBonusPerSecond', 'completionBonus',
+      'overtimePenaltyPer4Seconds', 'minCorrectPercentageForTimeBonus'
+    ]);
+
+    const clean = {};
+    for (const [key, val] of Object.entries(rawConfig)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+
+      if (COLOR_KEYS.has(key)) {
+        if (typeof val === 'string' && HEX_COLOR_RE.test(val.trim())) {
+          clean[key] = val.trim();
+        }
+      } else if (BOOLEAN_KEYS.has(key)) {
+        if (typeof val === 'boolean') clean[key] = val;
+      } else if (NUMBER_KEYS.has(key)) {
+        if (val === null && key === 'puzzle_number') {
+          clean[key] = null;
+        } else if (typeof val === 'number' && Number.isFinite(val)) {
+          clean[key] = val;
+        }
+      } else if (STRING_KEYS.has(key)) {
+        if (typeof val === 'string') clean[key] = val;
+      } else if (key === 'puzzle_file' && val && typeof val === 'object' && !Array.isArray(val)) {
+        const safeUrl = this.sanitizePuzzleUrl(val.url);
+        if (safeUrl) {
+          clean.puzzle_file = {
+            url: safeUrl,
+            type: typeof val.type === 'string' ? val.type : safeUrl.slice(safeUrl.lastIndexOf('.') + 1)
+          };
+        }
+      } else if (key === 'scoring' && val && typeof val === 'object' && !Array.isArray(val)) {
+        const safeScoring = {};
+        for (const [sKey, sVal] of Object.entries(val)) {
+          if (SCORING_KEYS.has(sKey) && typeof sVal === 'number' && Number.isFinite(sVal)) {
+            safeScoring[sKey] = sVal;
+          }
+        }
+        clean.scoring = safeScoring;
+      }
+    }
+    return clean;
+  },
+
   getCrosswordParams() {
     const url = new URL(window.location.href);
-    const puzzle = url.searchParams.get("puzzle") || url.searchParams.get("file");
+    const puzzle = this.sanitizePuzzleUrl(url.searchParams.get("puzzle") || url.searchParams.get("file"));
     const downsOnly = url.searchParams.has("downsonly") && url.searchParams.get("downsonly") !== "false";
     const kelsey = url.searchParams.has("kelsey") && url.searchParams.get("kelsey") !== "false";
     const b64config = url.searchParams.get("config");
@@ -90,7 +172,8 @@ window.CrosswordShared = {
 
     if (b64config) {
       try {
-        Object.assign(params, JSON.parse(atob(b64config)));
+        const parsed = JSON.parse(atob(b64config));
+        Object.assign(params, this.sanitizeUrlConfig(parsed));
       } catch (e) {
         console.warn("Invalid config:", e);
       }

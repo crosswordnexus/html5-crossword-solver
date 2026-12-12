@@ -9,6 +9,7 @@
  */
 
 import { IS_MOBILE } from './constants.js';
+import { sanitizeCellImage } from './utils.js';
 
 export function renderCells() {
   const svg = this.svgContainer;
@@ -93,13 +94,14 @@ export function adjustCell(cell) {
   }
   this.adjustCellRect(cell);
 
-  const showImage = shouldRender && cell.image;
+  const safeImage = sanitizeCellImage(cell.image);
+  const showImage = shouldRender && Boolean(safeImage);
   if (showImage && !elements.image) {
     const imageLayer = elements.image = document.createElementNS(this.svgNS, 'image');
     imageLayer.setAttribute('preserveAspectRatio', 'xMidYMid slice');
     imageLayer.setAttribute('class', 'cw-cell-image');
-    imageLayer.setAttribute('href', cell.image);
-    imageLayer.setAttributeNS('http://www.w3.org/1999/xlink', 'href', cell.image);
+    imageLayer.setAttribute('href', safeImage);
+    imageLayer.setAttributeNS('http://www.w3.org/1999/xlink', 'href', safeImage);
     this.svgElements.fillGroup.appendChild(imageLayer);
   } else if (!showImage && elements.image) {
     elements.image.parentNode.removeChild(elements.image);

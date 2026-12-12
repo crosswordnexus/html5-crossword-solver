@@ -8,7 +8,7 @@
  * - Clue layout column adjustments on resize.
  */
 
-import { escape } from './utils.js';
+import { escape, escapePlain } from './utils.js';
 
 export function updateClueLayout() {
   /** Some JS magic to deal with weird numbers of clue lists **/
@@ -50,7 +50,7 @@ export function renderClues(clues_group, clues_container) {
   for (const clue of clues_group.clues) {
     const clue_el = $(`
       <div style="position: relative">
-        <span class="cw-clue-number">${escape(clue.number)}</span>
+        <span class="cw-clue-number">${escapePlain(clue.number)}</span>
         <span class="cw-clue-text">
           ${escape(clue.text)}
           <div class="cw-edit-container" style="display: none;">
@@ -81,7 +81,7 @@ export function renderClues(clues_group, clues_container) {
   }
 
   // Set the group title
-  if ($title.length) $title.text(escape(clues_group.title));
+  if ($title.length) $title.html(escapePlain(clues_group.title));
   clues_group.clues_container = $items;
 
   // --- event listeners ---
@@ -148,7 +148,10 @@ export function updateClueAppearance(clue, $el) {
   if (!clue) return;
 
   // Use provided $el or look it up in the DOM using unique identifying info
-  const clueEl = $el || (clue.word ? $(document).find(`.cw-clue.word-${clue.word}[data-number="${clue.number}"]`) : null);
+  const clueEl = $el || (clue.word ? $(document).find('.cw-clue').filter(function() {
+    const $item = $(this);
+    return $item.data('word') === clue.word && String($item.data('number')) === String(clue.number);
+  }) : null);
   if (!clueEl || !clueEl.length) return;
 
   // We specifically target the clue-text span to avoid graying out the clue number

@@ -117,10 +117,32 @@
         container.replaceChildren(p);
     }
 
+    /**
+     * Safely encodes a value as a CSV cell:
+     * - Keeps finite numbers numeric so spreadsheets can sort/sum them.
+     * - Neutralizes leading spreadsheet formula characters (=, +, -, @, tab, CR).
+     * - Escapes double quotes and wraps string cells in quotes.
+     *
+     * @param {*} value
+     * @returns {string}
+     */
+    function csvCell(value) {
+        if (value === null || value === undefined) return '""';
+        if (typeof value === 'number') {
+            return Number.isFinite(value) ? String(value) : '""';
+        }
+        let str = String(value);
+        if (/^[=+\-@\t\r]/.test(str)) {
+            str = "'" + str;
+        }
+        return '"' + str.replace(/"/g, '""') + '"';
+    }
+
     global.TournamentUtils = {
         escapeHtml,
         html,
         formatSubmittedGrid,
         renderError,
+        csvCell,
     };
 })(window);
