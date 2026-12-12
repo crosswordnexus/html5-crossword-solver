@@ -27,6 +27,18 @@ const STRIP_CONTENT_TAGS = new Set([
   'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE'
 ]);
 const SAFE_CLASS_RE = /^[a-zA-Z0-9 _-]+$/;
+const SAFE_CELL_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i;
+
+/**
+ * Validates that a cell background image URI is a safe base64-encoded raster data URI
+ * (disallowing SVG, external URLs, and CSS/attribute breakout characters).
+ */
+export function sanitizeCellImage(uri) {
+  if (typeof uri !== 'string') return null;
+  const trimmed = uri.trim();
+  if (!SAFE_CELL_IMAGE_RE.test(trimmed)) return null;
+  return trimmed.replace(/\s+/g, '');
+}
 
 /**
  * Strictly escapes plain text for safe insertion into HTML content or quoted attributes.

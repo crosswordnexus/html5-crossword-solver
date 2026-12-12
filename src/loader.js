@@ -12,7 +12,7 @@ import { CluesGroup } from './CluesGroup.js';
 import { Word } from './Word.js';
 import { STORAGE_KEY } from './constants.js';
 import { getShadeHighlightColor } from './colors.js';
-import { escapePlain } from './utils.js';
+import { escapePlain, sanitizeCellImage } from './utils.js';
 
 const ERR_FILE_LOAD = 'Error loading file';
 
@@ -235,7 +235,7 @@ export function parsePuzzle(data) {
       },
       color: rawCell['background-color'] || null,
       shape: rawCell['background-shape'] || null,
-      image: rawCell['image'] || null,
+      image: sanitizeCellImage(rawCell['image']),
       top_right_number: rawCell.top_right_number,
       fixed: rawCell.fixed === true // Preserve fixed flag from saved data
     };
