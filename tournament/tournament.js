@@ -109,6 +109,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 auth.onAuthStateChanged(async (user) => {
                     if (user && !user.isAnonymous) {
+                        if (!user.emailVerified) {
+                            showLoginError('Your email address is not verified. Please sign in with Google or your email sign-in link.');
+                            await auth.signOut();
+                            return;
+                        }
                         // Check if this user is authorized in the 'participants' collection
                         try {
                             const partDoc = await db.collection(PARTICIPANTS_COLLECTION).doc(user.email.toLowerCase()).get();

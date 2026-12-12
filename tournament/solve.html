@@ -237,7 +237,7 @@
                         if (typeof firebase !== 'undefined' && firebase.firestore) {
                             const db = firebase.firestore();
                             const user = await getAuthenticatedUser();
-                            if (user) {
+                            if (user && user.emailVerified) {
                                 let solverName = params.solver_name || '';
                                 let division = params.division || '';
                                 let puzzleName = params.puzzle_name || xw.metadata?.title || '';
