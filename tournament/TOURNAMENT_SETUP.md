@@ -204,9 +204,9 @@ You need to upload the **entire project folder** to your web server (via FTP, CP
 
 ### 2. Uploading Puzzles
 Every time you have a new puzzle for the tournament:
-1.  Upload the file (e.g., `round1.ipuz`) into the **`tournament/puzzles/`** folder on your server.
+1.  Upload the file (e.g., `round1_a7f3c9.ipuz`) into the **`tournament/puzzles/`** folder on your server. *(Tip: use non-guessable filenames and ensure directory indexing is disabled on your web server—`Options -Indexes` in `_htaccess.txt`—so upcoming puzzle files cannot be discovered before you mark them `available`.)*
 2.  Go to your **Admin Dashboard > Puzzles** tab.
-3.  Add the puzzle metadata and enter the filename (`round1.ipuz`).
+3.  Add the puzzle metadata and enter the filename (`round1_a7f3c9.ipuz`).
 4.  Click **"Check"** to make sure the dashboard can "see" the file you just uploaded.
 
 ### 3. Sharing the Link
