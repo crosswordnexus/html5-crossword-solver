@@ -8,13 +8,16 @@ window.TournamentLeaderboard = {
      * Helper to format error messages and linkify Firebase index URLs.
      */
     formatError(error) {
-        const msg = typeof error === 'string' ? error : (error.message || 'An unknown error occurred');
-        const urlRegex = /(https?:\/\/[^\s]+)/g;
-        // Linkify URLs and make them stand out
-        return msg.replace(urlRegex, (url) => {
-            return `<br><br><strong>Action Required:</strong> Click the link below and then click <strong>"Create Index"</strong> (or "Save") in the Firebase Console:<br><br>` +
-                   `<a href="${url}" target="_blank" style="color: #3498db; font-weight: bold; text-decoration: underline; word-break: break-all;">${url}</a>`;
-        });
+        const { html } = window.TournamentUtils;
+        const msg = typeof error === 'string' ? error : (error && error.message) || 'An unknown error occurred';
+        const firebaseUrlRegex = /(https:\/\/console\.firebase\.google\.com\/[^\s"'<>]+)/g;
+        const parts = msg.split(firebaseUrlRegex);
+        return html`${parts.map((part, i) => {
+            if (i % 2 === 1) {
+                return html`<br><br><strong>Action Required:</strong> Click the link below and then click <strong>"Create Index"</strong> (or "Save") in the Firebase Console:<br><br><a href="${part}" target="_blank" rel="noopener noreferrer" style="color: #3498db; font-weight: bold; text-decoration: underline; word-break: break-all;">${part}</a>`;
+            }
+            return part;
+        })}`;
     },
 
     /**
@@ -22,7 +25,8 @@ window.TournamentLeaderboard = {
      * @param onCellClick Callback function(uid, puzzleId, currentData)
      */
     async render(container, db, division, tournamentPuzzles = null, isMeCallback = null, onCellClick = null) {
-        container.innerHTML = `<p>Loading standings for <strong>${division}</strong>...</p>`;
+        const { html } = window.TournamentUtils;
+        container.innerHTML = html`<p>Loading standings for <strong>${division}</strong>...</p>`;
 
         // LIVE LISTENER: Aggregate scores into a grid
         return db.collection('scores')
@@ -75,32 +79,18 @@ window.TournamentLeaderboard = {
                 });
 
                 if (leaderboardData.length === 0) {
-                    container.innerHTML = `<p>No submissions for <strong>${division}</strong> yet.</p>`;
+                    container.innerHTML = html`<p>No submissions for <strong>${division}</strong> yet.</p>`;
                     return;
                 }
 
                 // Generate Table with Dynamic Columns
-                let tableHtml = `
-                    <table class="leaderboard-table">
-                        <thead>
-                            <tr>
-                                <th class="rank">Rank</th>
-                                <th>Solver</th>
-                                <th>Total Score</th>
-                                ${activePuzzles.map(p => `<th>P${p.puzzleNumber}</th>`).join('')}
-                                <th>Total Time</th>
-                            </tr>
-                        </thead>
-                        <tbody id="leaderboard-body">
-                `;
-
-                leaderboardData.forEach((entry, index) => {
+                const rows = leaderboardData.map((entry, index) => {
                     const isMe = isMeCallback ? isMeCallback(entry) : false;
-                    tableHtml += `
+                    return html`
                         <tr class="${isMe ? 'current-user' : ''}">
                             <td class="rank">${index + 1}</td>
                             <td style="white-space: nowrap;">
-                                ${isMe ? `<strong>${entry.name} (You)</strong>` : entry.name}
+                                ${isMe ? html`<strong>${entry.name} (You)</strong>` : entry.name}
                             </td>
                             <td class="score-cell">${entry.totalScore}</td>
                             ${activePuzzles.map(p => {
@@ -109,25 +99,39 @@ window.TournamentLeaderboard = {
                                     const clickableClass = onCellClick ? 'score-cell-clickable cursor-pointer' : '';
                                     const cleanClass = pResult.isFullyCorrect ? 'clean-solve' : '';
                                     const wordRatio = (pResult.correctWords !== undefined && pResult.totalWords !== undefined)
-                                        ? `<div>${pResult.correctWords}/${pResult.totalWords}</div>`
+                                        ? html`<div>${pResult.correctWords}/${pResult.totalWords}</div>`
                                         : '';
-                                    return `<td class="${clickableClass}" data-uid="${entry.uid}" data-pid="${p.id}" style="font-size: 0.85em; color: #666;">
+                                    return html`<td class="${clickableClass}" data-uid="${entry.uid}" data-pid="${p.id}" style="font-size: 0.85em; color: #666;">
                                                 <div class="puzzle-score ${cleanClass}">${pResult.score}</div>
                                                 <div>${Math.floor(pResult.time / 60)}m&nbsp;${pResult.time % 60}s</div>
                                                 ${wordRatio}
                                             </td>`;
                                 } else {
                                     const clickableClass = onCellClick ? 'score-cell-clickable cursor-pointer score-cell-empty' : '';
-                                    const titleAttr = onCellClick ? ' title="Click to enter score"' : '';
-                                    return `<td class="${clickableClass}" data-uid="${entry.uid}" data-pid="${p.id}"${titleAttr} style="color: #bbb; text-align: center;">—</td>`;
+                                    return html`<td class="${clickableClass}" data-uid="${entry.uid}" data-pid="${p.id}" title="${onCellClick ? 'Click to enter score' : ''}" style="color: #bbb; text-align: center;">—</td>`;
                                 }
-                            }).join('')}
+                            })}
                             <td style="white-space: nowrap;">${Math.floor(entry.totalTime / 60)}m ${entry.totalTime % 60}s</td>
                         </tr>
                     `;
                 });
 
-                container.innerHTML = tableHtml + '</tbody></table>';
+                container.innerHTML = html`
+                    <table class="leaderboard-table">
+                        <thead>
+                            <tr>
+                                <th class="rank">Rank</th>
+                                <th>Solver</th>
+                                <th>Total Score</th>
+                                ${activePuzzles.map(p => html`<th>P${p.puzzleNumber}</th>`)}
+                                <th>Total Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body">
+                            ${rows}
+                        </tbody>
+                    </table>
+                `;
 
                 // Add click listeners to cells if callback provided
                 if (onCellClick) {
@@ -154,7 +158,7 @@ window.TournamentLeaderboard = {
 
             }, (error) => {
                 console.error('Leaderboard error:', error);
-                container.innerHTML = `<div class="error-message" style="display:block; text-align:left;">${this.formatError(error)}</div>`;
+                container.innerHTML = html`<div class="error-message" style="display:block; text-align:left;">${this.formatError(error)}</div>`;
             });
     },
 

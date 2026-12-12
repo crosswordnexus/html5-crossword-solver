@@ -1,4 +1,5 @@
 import { SCORES_COLLECTION } from './Constants.js';
+import { html, renderError } from './Utils.js';
 
 /**
  * Renders the Recent Results tab.
@@ -13,7 +14,27 @@ export async function renderResultsTab(container, db) {
             .get();
 
         const results = [];
-        let html = `
+        const rows = [];
+
+        querySnapshot.forEach(doc => {
+            const data = doc.data();
+            results.push(data);
+            rows.push(html`
+                <tr>
+                    <td>
+                        <strong>${data.solverName}</strong><br>
+                        <small>${data.submittedAt?.toDate().toLocaleString() || 'N/A'}</small>
+                    </td>
+                    <td>${data.division}</td>
+                    <td>#${data.puzzleNumber}: ${data.puzzleName}</td>
+                    <td><strong class="score-cell">${data.totalScore}</strong></td>
+                    <td>${data.correctWords}/${data.totalWords}</td>
+                    <td>${Math.floor(data.timeTaken/60)}m ${data.timeTaken%60}s</td>
+                </tr>
+            `);
+        });
+
+        container.innerHTML = html`
             <div class="admin-section-header">
                 <h2>Recent Results</h2>
                 <button id="exportResultsBtn" class="secondary-btn btn-sm">Export CSV</button>
@@ -31,31 +52,11 @@ export async function renderResultsTab(container, db) {
                         </tr>
                     </thead>
                     <tbody>
+                        ${results.length === 0 ? html`<tr><td colspan="6" class="empty-state">No results found.</td></tr>` : rows}
+                    </tbody>
+                </table>
+            </div>
         `;
-
-        querySnapshot.forEach(doc => {
-            const data = doc.data();
-            results.push(data);
-            html += `
-                <tr>
-                    <td>
-                        <strong>${data.solverName}</strong><br>
-                        <small>${data.submittedAt?.toDate().toLocaleString() || 'N/A'}</small>
-                    </td>
-                    <td>${data.division}</td>
-                    <td>#${data.puzzleNumber}: ${data.puzzleName}</td>
-                    <td><strong class="score-cell">${data.totalScore}</strong></td>
-                    <td>${data.correctWords}/${data.totalWords}</td>
-                    <td>${Math.floor(data.timeTaken/60)}m ${data.timeTaken%60}s</td>
-                </tr>
-            `;
-        });
-
-        if (results.length === 0) {
-            html += '<tr><td colspan="6" class="empty-state">No results found.</td></tr>';
-        }
-
-        container.innerHTML = html + '</tbody></table></div>';
 
         container.querySelector('#exportResultsBtn').onclick = () => {
             const headers = ['Solver', 'Division', 'Puzzle ID', 'Puzzle Name', 'Score', 'Correct', 'Total', 'Time', 'Submitted'];
@@ -86,6 +87,6 @@ export async function renderResultsTab(container, db) {
             window.URL.revokeObjectURL(url);
         };
     } catch (e) {
-        container.innerHTML = `<p class="error">${e.message}</p>`;
+        renderError(container, e);
     }
 }
