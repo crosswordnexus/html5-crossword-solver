@@ -36,11 +36,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Checks that the user is signed in with a verified email (Google OAuth or Email Link)
+    // Checks that the user is signed in with a verified, non-empty email (Google OAuth or Email Link)
     function isVerifiedAuth() {
       return request.auth != null &&
              request.auth.token != null &&
-             request.auth.token.email != null &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0 &&
              request.auth.token.email_verified == true;
     }
 
@@ -50,33 +51,39 @@ service cloud.firestore {
              exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
     }
 
-    // Puzzles: Public metadata readable when available or locked; Admin can modify
+    // Checks if the user is in the 'participants' whitelist
+    function isParticipant() {
+      return isVerifiedAuth() &&
+             exists(/databases/$(database)/documents/participants/$(request.auth.token.email.lower()));
+    }
+
+    // Puzzles: Readable by Admins or whitelisted Participants when available/locked; Admin can modify
     match /puzzles/{puzzleId} {
-      allow read: if isAdmin() || (isVerifiedAuth() && resource.data.status in ['available', 'locked']);
+      allow read: if isAdmin() || (isParticipant() && resource.data.status in ['available', 'locked']);
       allow write: if isAdmin();
 
-      // Protected puzzle files: only accessible if admin OR (verified user AND status is 'available')
+      // Protected puzzle files: only accessible if Admin OR (whitelisted Participant AND status is 'available')
       match /secret/{secretDoc} {
-        allow read: if isAdmin() || (isVerifiedAuth() && resource.data.status == 'available');
+        allow read: if isAdmin() || (isParticipant() && resource.data.status == 'available');
         allow write: if isAdmin();
       }
     }
 
     // Config: Publicly readable for tournament title and divisions
-    // (NOTE: If you want a private leaderboard, change to 'allow read: if isVerifiedAuth();')
+    // (NOTE: If you want a private leaderboard, change to 'allow read: if isAdmin() || isParticipant();')
     match /tournament_config/{config} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Admins list: Users can read their own status, only Admins can manage
+    // Admins list: Verified users can read their own status, only Admins can manage
     match /admins/{email} {
       allow read: if isVerifiedAuth() &&
                      request.auth.token.email.lower() == email.lower();
       allow read, write: if isAdmin();
     }
 
-    // Participants list: Admins manage, Users can read/link their own record
+    // Participants list: Admins manage, verified users can read/link their own record
     match /participants/{emailId} {
       allow read: if isVerifiedAuth() &&
                      request.auth.token.email.lower() == emailId.lower();
@@ -88,18 +95,18 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Solver Profiles: Users manage their own, Admins can manage all
+    // Solver Profiles: Whitelisted participants manage their own, Admins can manage all
     match /solvers/{uid} {
-      allow read: if isVerifiedAuth();
-      allow write: if isAdmin() || (isVerifiedAuth() && request.auth.uid == uid);
+      allow read: if isAdmin() || (isParticipant() && request.auth.uid == uid);
+      allow write: if isAdmin() || (isParticipant() && request.auth.uid == uid);
     }
 
-    // Scores: Publicly readable for live spectator standings, Users create their own, Admins can manage all
-    // (NOTE: If you want a private leaderboard, change to 'allow read: if isVerifiedAuth();')
+    // Scores: Publicly readable for live spectator standings, whitelisted Participants create their own, Admins can manage all
+    // (NOTE: If you want a private leaderboard, change to 'allow read: if isAdmin() || isParticipant();')
     match /scores/{scoreId} {
       allow read: if true;
       allow write: if isAdmin();
-      allow create: if isVerifiedAuth() && request.auth.uid == request.resource.data.uid;
+      allow create: if isParticipant() && request.auth.uid == request.resource.data.uid;
     }
   }
 }
