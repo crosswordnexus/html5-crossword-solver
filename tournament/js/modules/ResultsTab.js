@@ -1,5 +1,5 @@
 import { SCORES_COLLECTION } from './Constants.js';
-import { html, renderError } from './Utils.js';
+import { html, renderError, csvCell } from './Utils.js';
 
 /**
  * Renders the Recent Results tab.
@@ -60,25 +60,25 @@ export async function renderResultsTab(container, db) {
 
         container.querySelector('#exportResultsBtn').onclick = () => {
             const headers = ['Solver', 'Division', 'Puzzle ID', 'Puzzle Name', 'Score', 'Correct', 'Total', 'Time', 'Submitted'];
-            const csvRows = [headers.join(',')];
+            const csvRows = [headers.map(csvCell).join(',')];
             
             results.forEach(r => {
                 const row = [
-                    `"${r.solverName}"`,
-                    `"${r.division}"`,
-                    `"${r.puzzleId}"`,
-                    `"${r.puzzleName}"`,
-                    r.totalScore,
-                    r.correctWords,
-                    r.totalWords,
-                    r.timeTaken,
-                    r.submittedAt?.toDate().toISOString() || ''
+                    csvCell(r.solverName || ''),
+                    csvCell(r.division || ''),
+                    csvCell(r.puzzleId || ''),
+                    csvCell(r.puzzleName || ''),
+                    csvCell(r.totalScore),
+                    csvCell(r.correctWords),
+                    csvCell(r.totalWords),
+                    csvCell(r.timeTaken),
+                    csvCell(r.submittedAt?.toDate().toISOString() || '')
                 ];
                 csvRows.push(row.join(','));
             });
 
-            const csvContent = csvRows.join('\n');
-            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const csvContent = csvRows.join('\n') + '\n';
+            const blob = new Blob(["\uFEFF", csvContent], { type: 'text/csv;charset=utf-8;' });
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;

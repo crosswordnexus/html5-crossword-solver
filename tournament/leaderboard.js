@@ -204,24 +204,27 @@ window.TournamentLeaderboard = {
                 return a.totalTime - b.totalTime;
             });
 
-            let csvContent = "Solver Name,Total Score,Total Time (sec)";
-            activePuzzles.forEach(p => csvContent += `,Puzzle ${p.puzzleNumber} Score`);
-            csvContent += "\n";
+            const { csvCell } = window.TournamentUtils;
+            const headers = ['Solver Name', 'Total Score', 'Total Time (sec)', ...activePuzzles.map(p => `Puzzle ${p.puzzleNumber} Score`)];
+            const csvRows = [headers.map(csvCell).join(',')];
 
             leaderboardData.forEach(entry => {
-                const safeName = (entry.name || '').replace(/"/g, '""');
-                csvContent += `"${safeName}",${entry.totalScore},${entry.totalTime}`;
-                activePuzzles.forEach(p => {
-                    csvContent += `,${entry.puzzles[p.id] || 0}`;
-                });
-                csvContent += "\n";
+                const row = [
+                    csvCell(entry.name || ''),
+                    csvCell(entry.totalScore),
+                    csvCell(entry.totalTime),
+                    ...activePuzzles.map(p => csvCell(entry.puzzles[p.id] || 0))
+                ];
+                csvRows.push(row.join(','));
             });
+            const csvContent = csvRows.join('\n') + '\n';
 
+            const safeDivision = String(division || '').replace(/[^a-zA-Z0-9_-]/g, '_');
             const blob = new Blob(["\uFEFF", csvContent], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.setAttribute("href", url);
-            link.setAttribute("download", `leaderboard_${division}_${new Date().toISOString().slice(0,10)}.csv`);
+            link.setAttribute("download", `leaderboard_${safeDivision}_${new Date().toISOString().slice(0,10)}.csv`);
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
