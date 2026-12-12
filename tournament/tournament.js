@@ -13,6 +13,7 @@ const PARTICIPANTS_COLLECTION = 'participants'; // Authorized users from CSV
 document.addEventListener('DOMContentLoaded', () => {
     if (typeof firebase !== 'undefined') {
         try {
+            const { html, formatSubmittedGrid } = window.TournamentUtils;
             const auth = firebase.auth();
             const db = firebase.firestore();
 
@@ -200,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         try {
                             await auth.sendSignInLinkToEmail(email, actionCodeSettings);
                             window.localStorage.setItem('emailForSignIn', email);
-                            showMagicLinkStatus(`Sign-in link sent to <strong>${email}</strong>! Check your inbox (and spam folder) to sign in.`, 'success');
+                            showMagicLinkStatus(html`Sign-in link sent to <strong>${email}</strong>! Check your inbox (and spam folder) to sign in.`, 'success');
                             magicEmailInput.value = '';
                         } catch (err) {
                             console.error('Send magic link error:', err);
@@ -226,7 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
             function showMagicLinkStatus(msg, type = 'success') {
                 const statusDiv = document.getElementById('magicLinkStatus');
                 if (!statusDiv) return;
-                statusDiv.innerHTML = msg;
+                statusDiv.innerHTML = html`${msg}`;
                 statusDiv.className = 'magic-link-status ' + type;
                 statusDiv.style.display = 'block';
             }
@@ -271,30 +272,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const defaultName = (existingSolver && existingSolver.name) ? existingSolver.name : '';
 
-                tournamentContentDiv.innerHTML = `
+                tournamentContentDiv.innerHTML = html`
                     <div class="setup-container">
                         <h2>Finish Registration</h2>
-                        <p>${preassignedDivision ? `You are authorized for the <strong>${preassignedDivision}</strong> division.` : 'Please select your tournament division and enter your leaderboard nickname.'}</p>
+                        <p>${preassignedDivision ? html`You are authorized for the <strong>${preassignedDivision}</strong> division.` : 'Please select your tournament division and enter your leaderboard nickname.'}</p>
                         <div id="setupError" class="error-message"></div>
-                        ${!preassignedDivision ? `
+                        ${!preassignedDivision ? html`
                             <div class="form-group">
                                 <label>Select Division:</label>
                                 <div class="division-grid" id="divisionPicker">
-                                    ${availableDivisions.map(d => `
+                                    ${availableDivisions.map(d => html`
                                         <div class="division-card" data-division="${d}">
                                             <h4>${d}</h4>
                                         </div>
-                                    `).join('')}
+                                    `)}
                                 </div>
                             </div>
                         ` : ''}
                         <div class="form-group">
                             <label for="solverName">Leaderboard Nickname:</label>
-                            <input type="text" id="solverName" placeholder="Enter your display name" maxlength="30" value="${defaultName}">
+                            <input type="text" id="solverName" placeholder="Enter your display name" maxlength="30">
                         </div>
                         <div class="form-group consent-group">
                             <label>
-                                <input type="checkbox" id="agreeTerms" ${existingSolver && existingSolver.agreedToTerms ? 'checked' : ''}>
+                                <input type="checkbox" id="agreeTerms">
                                 <span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Tournament Rules &amp; Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, and consent to having my nickname and scores displayed on the leaderboard.</span>
                             </label>
                         </div>
@@ -303,6 +304,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     </div>
                 `;
+
+                const solverNameInput = document.getElementById('solverName');
+                if (solverNameInput) solverNameInput.value = defaultName;
+                const agreeTermsInput = document.getElementById('agreeTerms');
+                if (agreeTermsInput) agreeTermsInput.checked = Boolean(existingSolver && existingSolver.agreedToTerms);
 
                 if (!preassignedDivision) {
                     const cards = tournamentContentDiv.querySelectorAll('.division-card');
@@ -445,7 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
              */
             function showSubmissionResult(scoreInfo, isWarmup = false) {
                 activeView = 'result';
-                tournamentContentDiv.innerHTML = `
+                tournamentContentDiv.innerHTML = html`
                     <div class="submission-result">
                         <h2>${isWarmup ? 'Warm-up Complete!' : 'Puzzle Submitted!'}</h2>
                         <div class="score-card">
@@ -518,7 +524,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     );
                 } catch (e) {
                     document.getElementById('leaderboard-content').innerHTML = 
-                        `<div class="error-message" style="display:block;">${TournamentLeaderboard.formatError(e)}</div>`;
+                        html`<div class="error-message" style="display:block;">${TournamentLeaderboard.formatError(e)}</div>`;
                 }
             }
 
@@ -678,38 +684,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             /**
-             * Formats serialized submittedGrid string into monospace HTML.
-             * @param {string} gridStr - Flat string of grid cells.
-             * @param {number} width - Grid width.
-             * @param {number} height - Grid height.
-             * @returns {string} Formatted HTML.
-             */
-            function formatSubmittedGrid(gridStr, width, height) {
-                if (!gridStr || !width || !height) return '';
-                let out = '';
-                for (let r = 0; r < height; r++) {
-                    const rowStr = gridStr.slice(r * width, (r + 1) * width);
-                    let rowHtml = '';
-                    for (let c = 0; c < rowStr.length; c++) {
-                        const ch = rowStr[c] || '.';
-                        if (ch === '.') {
-                            rowHtml += `<span class="g-block">.</span>`;
-                        } else if (ch === '_') {
-                            rowHtml += `<span class="g-blank">_</span>`;
-                        } else if (ch === '*') {
-                            rowHtml += `<span class="g-rebus">*</span>`;
-                        } else if (ch >= 'a' && ch <= 'z') {
-                            rowHtml += `<span class="g-wrong">${ch.toUpperCase()}</span>`;
-                        } else {
-                            rowHtml += ch;
-                        }
-                    }
-                    out += rowHtml + (r < height - 1 ? '\n' : '');
-                }
-                return out;
-            }
-
-            /**
              * Opens a modal showing the participant's submitted grid snapshot.
              * @param {object} puzzle - The tournament puzzle.
              * @param {object} scoreData - The solver's submission record.
@@ -729,7 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? formatSubmittedGrid(scoreData.submittedGrid, scoreData.gridWidth, scoreData.gridHeight)
                     : '';
 
-                modalOverlay.innerHTML = `
+                modalOverlay.innerHTML = html`
                     <div class="review-grid-modal">
                         <h3>
                             <span>#${puzzle.puzzleNumber}: ${puzzle.name}</span>
@@ -749,7 +723,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             </div>
                         </div>
 
-                        ${hasGrid ? `
+                        ${hasGrid ? html`
                         <div class="solver-grid-container">
                             <div class="grid-preview-header">
                                 <span>Your Submitted Grid</span>
@@ -762,7 +736,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <span class="legend-item"><span class="g-block">.</span> Block</span>
                             </div>
                         </div>
-                        ` : `
+                        ` : html`
                         <div style="text-align: center; color: #64748b; padding: 20px; font-style: italic;">
                             No grid snapshot was recorded for this submission.
                         </div>
@@ -824,7 +798,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (mDoc.exists && mDoc.data().tournamentName) { tName = mDoc.data().tournamentName; document.title = tName; }
                 } catch (e) {}
 
-                tournamentContentDiv.innerHTML = `
+                tournamentContentDiv.innerHTML = html`
                     <h1>${tName}</h1>
                     <div class="solver-info">
                         <div style="display:flex;justify-content:space-between;align-items:flex-start"><h2>Welcome, ${currentSolver.displayName}!</h2><div style="font-size:0.8em;color:#27ae60;font-weight:bold"><span class="status-dot"></span>Live</div></div>
@@ -862,7 +836,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             const isS = subs.has(p.id) || completedWarmups.includes(p.id);
                             const isL = p.status === 'locked', li = document.createElement('li');
                             li.className = `${isS?'submitted':''} ${isL?'locked':''}`;
-                            li.innerHTML = `<div class="puzzle-info"><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${isS?'<button data-id="'+p.id+'" class="review-puzzle-btn secondary-btn resume-btn">Review Warm-up</button>':isL?'<span class="status-tag locked">Locked</span>':'<button data-id="'+p.id+'" class="start-puzzle-btn">Start Warm-up</button>'}</div>`;
+                            const statusEl = isS
+                                ? html`<button data-id="${p.id}" class="review-puzzle-btn secondary-btn resume-btn">Review Warm-up</button>`
+                                : isL
+                                    ? html`<span class="status-tag locked">Locked</span>`
+                                    : html`<button data-id="${p.id}" class="start-puzzle-btn">Start Warm-up</button>`;
+                            li.innerHTML = html`<div class="puzzle-info"><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${statusEl}</div>`;
                             ul.appendChild(li);
                         });
                     } else wS.innerHTML = '';
@@ -880,7 +859,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 const statsText = `${scoreData.totalScore} pts` + 
                                     ((scoreData.correctWords !== undefined && scoreData.totalWords !== undefined) ? ` | ${scoreData.correctWords}/${scoreData.totalWords}` : '') + 
                                     ` | ${Math.floor(scoreData.timeTaken/60)}m ${scoreData.timeTaken%60}s`;
-                                statusHtml = `
+                                statusHtml = html`
                                     <div class="submission-stats">
                                         <span class="status-tag">Submitted</span>
                                         <div class="score-summary">${statsText}</div>
@@ -888,12 +867,12 @@ document.addEventListener('DOMContentLoaded', () => {
                                     </div>
                                 `;
                             } else if (isL) {
-                                statusHtml = '<span class="status-tag locked">Locked</span>';
+                                statusHtml = html`<span class="status-tag locked">Locked</span>`;
                             } else {
-                                statusHtml = '<button data-id="'+p.id+'" class="start-puzzle-btn">Start Puzzle</button>';
+                                statusHtml = html`<button data-id="${p.id}" class="start-puzzle-btn">Start Puzzle</button>`;
                             }
 
-                            li.innerHTML = `<div class="puzzle-info"><span class="puz-num">#${p.puzzleNumber}</span><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${statusHtml}</div>`;
+                            li.innerHTML = html`<div class="puzzle-info"><span class="puz-num">#${p.puzzleNumber}</span><span class="puz-name">${p.name}</span><span class="puz-author">by ${p.author}</span><span class="puz-time">(${p.timeLimitSeconds/60}m)</span></div><div class="puzzle-status">${statusHtml}</div>`;
 
                             if (isS) {
                                 li.style.cursor = 'pointer';

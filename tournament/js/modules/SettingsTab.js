@@ -1,4 +1,5 @@
 import { CONFIG_COLLECTION } from './Constants.js';
+import { html, renderError } from './Utils.js';
 
 /**
  * Renders the Settings management tab.
@@ -19,7 +20,7 @@ export async function renderSettingsTab(container, db) {
             minCorrectPercentageForTimeBonus: 0.5 
         };
 
-        let html = `
+        container.innerHTML = html`
             <div class="admin-card">
                 <h3>Tournament Branding</h3>
                 <form id="metadataForm">
@@ -107,8 +108,6 @@ export async function renderSettingsTab(container, db) {
                 </form>
             </div>
         `;
-        
-        container.innerHTML = html;
 
         container.querySelector('#metadataForm').onsubmit = async (e) => {
             e.preventDefault();
@@ -142,6 +141,6 @@ export async function renderSettingsTab(container, db) {
             }
         };
     } catch (e) { 
-        container.innerHTML = `<p class="error">${e.message}</p>`; 
+        renderError(container, e); 
     }
 }
