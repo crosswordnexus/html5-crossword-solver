@@ -139,6 +139,9 @@
     <!-- Firebase Config -->
     <script src="firebase-config.js"></script>
 
+    <!-- HTML Escaping & Shared Utilities -->
+    <script src="utils.js"></script>
+
     <!-- Shared Leaderboard Logic -->
     <script src="leaderboard.js"></script>
 
@@ -233,7 +236,7 @@
                             null  // Read-only: no admin cell click
                         );
                     } catch (err) {
-                        container.innerHTML = `<div class="error-message" style="display:block;">${window.TournamentLeaderboard.formatError(err)}</div>`;
+                        container.innerHTML = window.TournamentUtils.html`<div class="error-message" style="display:block;">${window.TournamentLeaderboard.formatError(err)}</div>`;
                     }
                 } else {
                     container.innerHTML = '<p class="error">Leaderboard engine not loaded.</p>';

@@ -1,4 +1,5 @@
 import { PUZZLES_COLLECTION, CONFIG_COLLECTION, SCORES_COLLECTION } from './Constants.js';
+import { html, formatSubmittedGrid, renderError, csvCell } from './Utils.js';
 
 let leaderboardUnsubscribe = null;
 
@@ -73,9 +74,9 @@ export async function renderLeaderboardTab(container, db, selectedDivision = nul
 
     } catch (e) { 
         if (window.TournamentLeaderboard) {
-            container.innerHTML = `<div class="error-message" style="display:block; text-align:left;">${window.TournamentLeaderboard.formatError(e)}</div>`; 
+            container.innerHTML = html`<div class="error-message" style="display:block; text-align:left;">${window.TournamentLeaderboard.formatError(e)}</div>`; 
         } else {
-            container.innerHTML = `<p class="error">${e.message}</p>`;
+            renderError(container, e);
         }
     }
 }
@@ -111,24 +112,26 @@ export async function exportLeaderboardData(db, division, tournamentPuzzles) {
             return a.totalTime - b.totalTime;
         });
 
-        let csvContent = "Solver Name,Total Score,Total Time (sec)";
-        tournamentPuzzles.forEach(p => csvContent += `,Puzzle ${p.puzzleNumber} Score`);
-        csvContent += "\n";
+        const headers = ['Solver Name', 'Total Score', 'Total Time (sec)', ...tournamentPuzzles.map(p => `Puzzle ${p.puzzleNumber} Score`)];
+        const csvRows = [headers.map(csvCell).join(',')];
 
         leaderboardData.forEach(entry => {
-            const safeName = (entry.name || '').replace(/"/g, '""');
-            csvContent += `"${safeName}",${entry.totalScore},${entry.totalTime}`;
-            tournamentPuzzles.forEach(p => {
-                csvContent += `,${entry.puzzles[p.id] || 0}`;
-            });
-            csvContent += "\n";
+            const row = [
+                csvCell(entry.name || ''),
+                csvCell(entry.totalScore),
+                csvCell(entry.totalTime),
+                ...tournamentPuzzles.map(p => csvCell(entry.puzzles[p.id] || 0))
+            ];
+            csvRows.push(row.join(','));
         });
+        const csvContent = csvRows.join('\n') + '\n';
 
+        const safeDivision = String(division || '').replace(/[^a-zA-Z0-9_-]/g, '_');
         const blob = new Blob(["\uFEFF", csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.setAttribute("href", url);
-        link.setAttribute("download", `leaderboard_${division}_${new Date().toISOString().slice(0,10)}.csv`);
+        link.setAttribute("download", `leaderboard_${safeDivision}_${new Date().toISOString().slice(0,10)}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -136,34 +139,6 @@ export async function exportLeaderboardData(db, division, tournamentPuzzles) {
     } catch (e) {
         if (window.Toast) window.Toast.error('Export failed: ' + e.message);
     }
-}
-
-/**
- * Helper to format the serialized submittedGrid string into monospace HTML.
- */
-function formatSubmittedGrid(gridStr, width, height) {
-    if (!gridStr || !width || !height) return '';
-    let out = '';
-    for (let r = 0; r < height; r++) {
-        const rowStr = gridStr.slice(r * width, (r + 1) * width);
-        let rowHtml = '';
-        for (let c = 0; c < rowStr.length; c++) {
-            const ch = rowStr[c] || '.';
-            if (ch === '.') {
-                rowHtml += `<span class="g-block">.</span>`;
-            } else if (ch === '_') {
-                rowHtml += `<span class="g-blank">_</span>`;
-            } else if (ch === '*') {
-                rowHtml += `<span class="g-rebus">*</span>`;
-            } else if (ch >= 'a' && ch <= 'z') {
-                rowHtml += `<span class="g-wrong">${ch.toUpperCase()}</span>`;
-            } else {
-                rowHtml += ch;
-            }
-        }
-        out += rowHtml + (r < height - 1 ? '\n' : '');
-    }
-    return out;
 }
 
 /**
@@ -181,7 +156,7 @@ function openScoreEditModal(uid, pid, pData, db, selectedDivision = null) {
         ? 'font-size: 11px; line-height: 1.18; letter-spacing: 1.8px;'
         : 'font-size: 13.5px; line-height: 1.22; letter-spacing: 2.5px;';
 
-    modalOverlay.innerHTML = `
+    modalOverlay.innerHTML = html`
         <div class="edit-score-modal ${hasGrid ? 'with-grid' : ''}">
             <h3>${isNew ? 'Enter Score' : 'Override Score'}</h3>
             
@@ -190,10 +165,10 @@ function openScoreEditModal(uid, pid, pData, db, selectedDivision = null) {
                     <div class="${hasGrid ? 'modal-form-col' : ''}">
                         <p style="font-size:0.9em; margin-bottom:18px; line-height:1.5;">
                             <strong>Puzzle:</strong> ${pData.puzzleName || ('Puzzle ' + (pData.puzzleNumber || pid))}<br>
-                            ${pData.solverName ? `<strong>Solver:</strong> ${pData.solverName}<br>` : ''}
+                            ${pData.solverName ? html`<strong>Solver:</strong> ${pData.solverName}<br>` : ''}
                             ${isNew 
-                                ? '<span style="display:inline-block; margin-top:4px; padding:2px 8px; border-radius:4px; font-size:0.85em; background:#fef3c7; color:#92400e; font-weight:600;">No submission recorded</span>' 
-                                : `<strong>Original Correct:</strong> ${pData.correctWords} / ${pData.totalWords}`}
+                                ? html`<span style="display:inline-block; margin-top:4px; padding:2px 8px; border-radius:4px; font-size:0.85em; background:#fef3c7; color:#92400e; font-weight:600;">No submission recorded</span>` 
+                                : html`<strong>Original Correct:</strong> ${pData.correctWords} / ${pData.totalWords}`}
                         </p>
                         
                         <div class="form-row">
@@ -221,7 +196,7 @@ function openScoreEditModal(uid, pid, pData, db, selectedDivision = null) {
                         </div>
                     </div>
 
-                    ${hasGrid ? `
+                    ${hasGrid ? html`
                     <div class="modal-grid-col">
                         <div class="grid-preview-header">
                             <span>Submitted Grid</span>
@@ -238,7 +213,7 @@ function openScoreEditModal(uid, pid, pData, db, selectedDivision = null) {
                 </div>
 
                 <div class="modal-footer">
-                    ${!isNew ? '<button type="button" id="deleteScoreBtn" class="secondary-btn btn-danger" style="margin-right:auto">Delete Entry</button>' : ''}
+                    ${!isNew ? html`<button type="button" id="deleteScoreBtn" class="secondary-btn btn-danger" style="margin-right:auto">Delete Entry</button>` : ''}
                     <button type="button" id="cancelEditBtn" class="secondary-btn" style="${isNew ? 'margin-left:auto' : ''}">Cancel</button>
                     <button type="submit" class="primary-btn">${isNew ? 'Save Score' : 'Save Changes'}</button>
                 </div>

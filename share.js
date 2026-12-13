@@ -25,6 +25,14 @@
   const CELL_IMAGE_MAX_DIMENSION = 150;
   const CELL_IMAGE_QUALITY = 0.7;
   const CELL_IMAGE_TYPE = "image/jpeg";
+  const SAFE_CELL_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i;
+
+  function sanitizeCellImage(uri) {
+    if (typeof uri !== "string") return null;
+    const trimmed = uri.trim();
+    if (!SAFE_CELL_IMAGE_RE.test(trimmed)) return null;
+    return trimmed.replace(/\s+/g, "");
+  }
 
   const LS_KEY = "xwSharerPrefs";
   const COLOR_HISTORY_KEY = "xwSharerColorHistory";
@@ -368,8 +376,9 @@
 
         const baseFill = cell && cell["background-color"] ? cell["background-color"] : (cell && cell.type === "block" ? "#111" : "#ffffff");
         cellEl.style.backgroundColor = baseFill;
-        if (cell && cell.image) {
-          cellEl.style.backgroundImage = `url(${cell.image})`;
+        const safeImage = cell ? sanitizeCellImage(cell.image) : null;
+        if (safeImage) {
+          cellEl.style.backgroundImage = `url("${safeImage}")`;
           cellEl.style.backgroundSize = "cover";
           cellEl.style.backgroundPosition = "center";
         } else {
