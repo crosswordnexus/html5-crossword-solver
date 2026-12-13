@@ -247,3 +247,31 @@ details p {
   font-weight: 600;
   border-color: #e3b800;
 }
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+#shortLinkContainer {
+  margin-top: 0.75rem;
+}
+
+.shortener-status {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+  color: #444;
+}
+
+.shortener-status.error {
+  color: #b42318;
+}
+
+.shortener-disclosure {
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.85rem;
+  color: #555;
+  line-height: 1.4;
+}
