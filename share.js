@@ -18,9 +18,21 @@
   const replaceCirclesCheckbox = document.getElementById("replaceCircles");
   const results = document.getElementById("results");
   const shareLink = document.getElementById("shareLink");
+  const shortenPzButton = document.getElementById("shortenPz");
+  const shortLinkContainer = document.getElementById("shortLinkContainer");
+  const shortLink = document.getElementById("shortLink");
+  const copyShortLinkButton = document.getElementById("copyShortLink");
+  const shortenerStatus = document.getElementById("shortenerStatus");
+  const shortenerDisclosure = document.getElementById("shortenerDisclosure");
   const embedCode = document.getElementById("embedCode");
   const submitCustomization = document.getElementById("submitCustomization");
   const dropZone = document.getElementById("dropZone");
+  const PZ_SHORTENER_ENDPOINT = "https://crossword.nexus/pz/create.php";
+  const OFFICIAL_ORIGIN = "https://crosswordnexus.github.io";
+  const OFFICIAL_PATH_PREFIX = "/html5-crossword-solver/";
+  const canUsePzShortener =
+    window.location.origin === OFFICIAL_ORIGIN &&
+    window.location.pathname.startsWith(OFFICIAL_PATH_PREFIX);
   // Keep the resized asset predictable so shared URLs stay short.
   const CELL_IMAGE_MAX_DIMENSION = 150;
   const CELL_IMAGE_QUALITY = 0.7;
@@ -419,6 +431,13 @@
     }
   }
 
+  function resetShortenerOutput() {
+    shortLink.value = "";
+    shortLinkContainer.classList.add("hidden");
+    shortenerStatus.textContent = "";
+    shortenerStatus.classList.remove("error");
+  }
+
   function setupPuzzle(xw) {
     originalPuzzle = xw;
     cellCustomizations = {};
@@ -426,6 +445,7 @@
     cellActions.classList.add("hidden");
     gridCustomization.classList.remove("hidden");
     results.classList.add("hidden");
+    resetShortenerOutput();
     const title = xw.metadata && xw.metadata.title ? xw.metadata.title : "Untitled";
     const author = xw.metadata && xw.metadata.author ? ` by ${xw.metadata.author}` : "";
     status.textContent = `✅ "${title}"${author}`;
@@ -567,6 +587,14 @@
     const playUrl = `${baseUrl}?config=${configB64}#${encoded}`;
     shareLink.value = playUrl;
     embedCode.value = `<iframe allowfullscreen="true" height="600" width="100%" style="border:none;width: 100% !important;position: static;display: block !important;margin: 0 !important;" src="${playUrl}"></iframe>`;
+    resetShortenerOutput();
+    if (canUsePzShortener) {
+      shortenPzButton.classList.remove("hidden");
+      shortenerDisclosure.classList.remove("hidden");
+    } else {
+      shortenPzButton.classList.add("hidden");
+      shortenerDisclosure.classList.add("hidden");
+    }
     results.classList.remove("hidden");
   });
 
@@ -597,30 +625,40 @@
   }
 
   document.getElementById("copyLink").onclick = e => copyText(shareLink, e.target);
+  copyShortLinkButton.onclick = e => copyText(shortLink, e.target);
   document.getElementById("copyEmbed").onclick = e => copyText(embedCode, e.target);
 
-  const openShortBtn = document.createElement("button");
-  openShortBtn.textContent = "Open in Shortener (da.gd)";
-  document.getElementById("copyLink").insertAdjacentElement("afterend", openShortBtn);
-
-  openShortBtn.onclick = () => {
+  shortenPzButton.onclick = async () => {
+    if (!canUsePzShortener) return;
     const longUrl = shareLink.value.trim();
     if (!longUrl) {
-      status.textContent = "Please generate a link first.";
+      shortenerStatus.textContent = "Please generate a link first.";
+      shortenerStatus.classList.add("error");
       return;
     }
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "https://da.gd/shorten";
-    form.target = "_blank";
-    form.style.display = "none";
-    const input = document.createElement("input");
-    input.name = "url";
-    input.value = longUrl;
-    form.appendChild(input);
-    document.body.appendChild(form);
-    form.submit();
-    form.remove();
+
+    shortenPzButton.disabled = true;
+    shortenerStatus.classList.remove("error");
+    shortenerStatus.textContent = "Creating short link...";
+    try {
+      const response = await fetch(PZ_SHORTENER_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: longUrl })
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || typeof data.short_url !== "string") {
+        throw new Error((data && data.error) || `Request failed (${response.status})`);
+      }
+      shortLink.value = data.short_url;
+      shortLinkContainer.classList.remove("hidden");
+      shortenerStatus.textContent = "";
+    } catch (err) {
+      shortenerStatus.textContent = `Could not create short link: ${err.message}`;
+      shortenerStatus.classList.add("error");
+    } finally {
+      shortenPzButton.disabled = false;
+    }
   };
 
   ["dragenter", "dragover", "dragleave", "drop"].forEach(eventName => {
