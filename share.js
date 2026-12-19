@@ -9,6 +9,8 @@
   const gridPreview = document.getElementById("gridPreview");
   const cellActions = document.getElementById("cellActions");
   const selectedCellLabel = document.getElementById("selectedCellLabel");
+  const primaryColorEl = document.getElementById("primaryColor");
+  const secondaryColorEl = document.getElementById("secondaryColor");
   const cellColorPicker = document.getElementById("cellColorPicker");
   const colorHistoryEl = document.getElementById("colorHistory");
   const cellImageInput = document.getElementById("cellImageInput");
@@ -60,6 +62,55 @@
   let colorHistory = [];
   let cellCustomizations = {};
   let selectedCellKey = null;
+  let primaryPickr = null;
+  let secondaryPickr = null;
+  let cellPickr = null;
+
+  function createColorPicker(el, defaultColor, onSave) {
+    const PickrCtor = typeof globalThis !== "undefined" ? globalThis.Pickr : undefined;
+    if (!PickrCtor || !el) return null;
+    const instance = PickrCtor.create({
+      el,
+      theme: "classic",
+      default: defaultColor,
+      swatches: [
+        DEFAULT_PREFS.primaryColor,
+        DEFAULT_PREFS.secondaryColor,
+        "#ffffff",
+        "#c9c9ca",
+        "#a8dadc",
+        "#b5e48c",
+        "#ffd166",
+        "#f4a261"
+      ],
+      components: {
+        preview: true,
+        opacity: false,
+        hue: true,
+        interaction: {
+          hex: true,
+          rgba: true,
+          input: true,
+          save: true
+        }
+      }
+    });
+    if (typeof onSave === "function") {
+      instance.on("save", (color, inst) => onSave(color, inst));
+    }
+    return instance;
+  }
+
+  function getPickrHex(pickr, fallback) {
+    if (!pickr) return fallback;
+    const color = pickr.getColor();
+    return color ? color.toHEXA().toString() : fallback;
+  }
+
+  function setPickrHex(pickr, color) {
+    if (!pickr || !color) return;
+    pickr.setColor(color, true);
+  }
 
   // Convert a hex or rgba color string into an RGB object for brightness calculations.
   function hexToRgb(hex) {
@@ -110,16 +161,16 @@
     } catch (err) {
       console.warn("Could not load prefs:", err);
     }
-    document.getElementById("primaryColor").value = prefs.primaryColor;
-    document.getElementById("secondaryColor").value = prefs.secondaryColor;
+    setPickrHex(primaryPickr, prefs.primaryColor);
+    setPickrHex(secondaryPickr, prefs.secondaryColor);
     replaceCirclesCheckbox.checked = prefs.replaceCircles;
   }
 
   // Persist control state so the user’s next visit sees the same defaults.
   function savePrefs() {
     const prefs = {
-      primaryColor: document.getElementById("primaryColor").value || DEFAULT_PREFS.primaryColor,
-      secondaryColor: document.getElementById("secondaryColor").value || DEFAULT_PREFS.secondaryColor,
+      primaryColor: getPickrHex(primaryPickr, DEFAULT_PREFS.primaryColor),
+      secondaryColor: getPickrHex(secondaryPickr, DEFAULT_PREFS.secondaryColor),
       replaceCircles: replaceCirclesCheckbox.checked
     };
     try {
@@ -297,7 +348,7 @@
     const customization = cellCustomizations[selectedCellKey] || {};
     customization.color = color;
     cellCustomizations[selectedCellKey] = customization;
-    cellColorPicker.value = color;
+    setPickrHex(cellPickr, color);
     rebuildWorkingPuzzle();
     if (updateHistory) {
       updateColorHistory(color);
@@ -318,7 +369,7 @@
   function selectCell(cellKey) {
     selectedCellKey = cellKey;
     const customization = cellCustomizations[cellKey];
-    cellColorPicker.value = (customization && customization.color) || "#ffffff";
+    setPickrHex(cellPickr, (customization && customization.color) || "#ffffff");
     cellActions.classList.remove("hidden");
     updateSelectedCellLabel();
     renderGridPreview();
@@ -523,7 +574,7 @@
   });
 
   chooseCellColorButton.addEventListener("click", () => {
-    applyColorToActiveCell(cellColorPicker.value);
+    applyColorToActiveCell(getPickrHex(cellPickr, "#ffffff"));
   });
 
   cellImageInput.addEventListener("change", async () => {
@@ -546,7 +597,7 @@
   clearCellOverrides.addEventListener("click", () => {
     if (!selectedCellKey) return;
     delete cellCustomizations[selectedCellKey];
-    cellColorPicker.value = "#ffffff";
+    setPickrHex(cellPickr, "#ffffff");
     rebuildWorkingPuzzle();
     updateSelectedCellLabel();
   });
@@ -560,7 +611,7 @@
         delete cellCustomizations[selectedCellKey];
       }
     }
-    cellColorPicker.value = "#ffffff";
+    setPickrHex(cellPickr, "#ffffff");
     rebuildWorkingPuzzle();
     updateSelectedCellLabel();
   });
@@ -569,8 +620,8 @@
 
   submitCustomization.addEventListener("click", () => {
     if (!originalPuzzle) return;
-    const primary = document.getElementById("primaryColor").value;
-    const secondary = document.getElementById("secondaryColor").value;
+    const primary = getPickrHex(primaryPickr, DEFAULT_PREFS.primaryColor);
+    const secondary = getPickrHex(secondaryPickr, DEFAULT_PREFS.secondaryColor);
     const shade = replaceCirclesCheckbox.checked;
     savePrefs();
     rebuildWorkingPuzzle();
@@ -679,6 +730,20 @@
     if (!file) return;
     fileInput.files = e.dataTransfer.files;
     await loadPuzzleFile(file);
+  });
+
+  primaryPickr = createColorPicker(primaryColorEl, DEFAULT_PREFS.primaryColor, (_color, instance) => {
+    savePrefs();
+    instance.hide();
+  });
+  secondaryPickr = createColorPicker(secondaryColorEl, DEFAULT_PREFS.secondaryColor, (_color, instance) => {
+    savePrefs();
+    instance.hide();
+  });
+  cellPickr = createColorPicker(cellColorPicker, "#ffffff", (color, instance) => {
+    if (!color) return;
+    applyColorToActiveCell(color.toHEXA().toString());
+    instance.hide();
   });
 
   loadPrefs();
