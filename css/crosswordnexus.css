@@ -59,10 +59,14 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
   align-self: center;
   box-shadow: var(--main-shadow);
   border-radius: 4px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #cw-puzzle-grid text {
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .cw-canvas {
