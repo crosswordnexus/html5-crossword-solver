@@ -32,6 +32,11 @@ document.addEventListener('DOMContentLoaded', () => {
         
         auth.onAuthStateChanged(async (user) => {
             if (user && !user.isAnonymous) {
+                if (!user.emailVerified) {
+                    showLoginError('Please sign in with a verified Google account.');
+                    await auth.signOut();
+                    return;
+                }
                 try {
                     // Check if this Google user is in the 'admins' collection
                     const adminDoc = await db.collection(ADMINS_COLLECTION).doc(user.email.toLowerCase()).get();

@@ -1,4 +1,5 @@
 import { PARTICIPANTS_COLLECTION, CONFIG_COLLECTION, SOLVERS_COLLECTION, SCORES_COLLECTION } from './Constants.js';
+import { html, renderError } from './Utils.js';
 
 /**
  * Renders the Participants management tab.
@@ -14,14 +15,37 @@ export async function renderParticipantsTab(container, db) {
         const divDoc = await db.collection(CONFIG_COLLECTION).doc('divisions').get();
         const divisions = divDoc.exists ? divDoc.data().list : ['Easier', 'Harder', 'Pairs'];
 
-        let html = `
+        const participantRows = participants.length === 0
+            ? html`<tr><td colspan="4" class="empty-state">No participants authorized.</td></tr>`
+            : participants.map(p => {
+                const isLinked = !!p.uid;
+                return html`
+                    <tr>
+                        <td><strong>${p.email}</strong></td>
+                        <td>
+                            <select class="change-division-select" data-email="${p.email}" data-uid="${p.uid || ''}">
+                                <option value="" ${!p.division ? 'selected' : ''}>-- Unassigned --</option>
+                                ${divisions.map(d => html`<option value="${d}" ${p.division === d ? 'selected' : ''}>${d}</option>`)}
+                            </select>
+                        </td>
+                        <td>
+                            <span class="status-tag" style="background-color:${isLinked ? '#2ecc71' : '#95a5a6'}">
+                                ${isLinked ? 'Linked (' + (p.name || 'No Name') + ')' : 'Pending Login'}
+                            </span>
+                        </td>
+                        <td><button class="secondary-btn btn-sm btn-danger delete-participant-btn" data-email="${p.email}">Remove</button></td>
+                    </tr>
+                `;
+            });
+
+        container.innerHTML = html`
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
                 <div class="admin-card" style="margin-bottom: 0;">
                     <h3>Authorize Participants (CSV)</h3>
                     <p>Upload a CSV file with columns: <code>email, division</code> (division is optional)</p>
                     <div class="form-group">
                         <input type="file" id="csvFileInput" accept=".csv" style="margin-bottom:10px">
-                        <button id="uploadCsvBtn" class="primary-btn">Process CSV & Authorize</button>
+                        <button id="uploadCsvBtn" class="primary-btn">Process CSV &amp; Authorize</button>
                     </div>
                     <div id="uploadStatus" style="font-size:0.9em; margin-top:10px"></div>
                 </div>
@@ -37,7 +61,7 @@ export async function renderParticipantsTab(container, db) {
                         <label>Division</label>
                         <select id="manualDivision" style="margin-bottom:10px">
                             <option value="">-- Let Solver Choose (Unassigned) --</option>
-                            ${divisions.map(d => `<option value="${d}">${d}</option>`).join('')}
+                            ${divisions.map(d => html`<option value="${d}">${d}</option>`)}
                         </select>
                     </div>
                     <button id="manualAddBtn" class="primary-btn">Add Participant</button>
@@ -47,34 +71,16 @@ export async function renderParticipantsTab(container, db) {
             <div class="admin-section-header">
                 <h2>Authorized Participants (${participants.length})</h2>
             </div>
-        `;
 
-        container.innerHTML = html + `
             <div class="admin-card" style="padding:0">
                 <table class="results-table">
                     <thead><tr><th>Email</th><th>Division</th><th>Status</th><th>Actions</th></tr></thead>
                     <tbody>
-        ` + (participants.length === 0 ? '<tr><td colspan="4" class="empty-state">No participants authorized.</td></tr>' : 
-            participants.map(p => {
-                const isLinked = !!p.uid;
-                return `
-                    <tr>
-                        <td><strong>${p.email}</strong></td>
-                        <td>
-                            <select class="change-division-select" data-email="${p.email}" data-uid="${p.uid || ''}">
-                                <option value="" ${!p.division ? 'selected' : ''}>-- Unassigned --</option>
-                                ${divisions.map(d => `<option value="${d}" ${p.division === d ? 'selected' : ''}>${d}</option>`).join('')}
-                            </select>
-                        </td>
-                        <td>
-                            <span class="status-tag" style="background-color:${isLinked ? '#2ecc71' : '#95a5a6'}">
-                                ${isLinked ? 'Linked (' + (p.name || 'No Name') + ')' : 'Pending Login'}
-                            </span>
-                        </td>
-                        <td><button class="secondary-btn btn-sm btn-danger delete-participant-btn" data-email="${p.email}">Remove</button></td>
-                    </tr>
-                `;
-            }).join('')) + `</tbody></table></div>`;
+                        ${participantRows}
+                    </tbody>
+                </table>
+            </div>
+        `;
 
         // Manual Add logic
         container.querySelector('#manualAddBtn').onclick = async () => {
@@ -156,28 +162,32 @@ export async function renderParticipantsTab(container, db) {
                 }
                 
                 if (count > 0 || invalidDivisions.length > 0) {
-                    let statusHtml = '';
+                    const statusParts = [];
                     if (count > 0) {
                         try {
                             await batch.commit();
-                            statusHtml += `<div style="color:#27ae60; font-weight:bold;">Authorized ${count} users successfully.</div>`;
+                            statusParts.push(html`<div style="color:#27ae60; font-weight:bold;">Authorized ${count} users successfully.</div>`);
                         } catch (err) {
-                            statusHtml += `<div style="color:#e74c3c;">Batch error: ${err.message}</div>`;
+                            statusParts.push(html`<div style="color:#e74c3c;">Batch error: ${err.message}</div>`);
                         }
                     }
                     if (skippedEmails > 0) {
-                        statusHtml += `<div style="color:#7f8c8d;">Skipped ${skippedEmails} non-email rows (headers/empty).</div>`;
+                        statusParts.push(html`<div style="color:#7f8c8d;">Skipped ${skippedEmails} non-email rows (headers/empty).</div>`);
                     }
                     if (invalidDivisions.length > 0) {
-                        statusHtml += `<div style="color:#e74c3c; margin-top:10px;"><strong>Errors (${invalidDivisions.length}):</strong><br>` + 
-                                      `<ul style="max-height:100px; overflow-y:auto; margin:5px 0; padding-left:20px;">` + 
-                                      invalidDivisions.map(err => `<li>${err}</li>`).join('') + 
-                                      `</ul></div>`;
+                        statusParts.push(html`
+                            <div style="color:#e74c3c; margin-top:10px;">
+                                <strong>Errors (${invalidDivisions.length}):</strong><br>
+                                <ul style="max-height:100px; overflow-y:auto; margin:5px 0; padding-left:20px;">
+                                    ${invalidDivisions.map(err => html`<li>${err}</li>`)}
+                                </ul>
+                            </div>
+                        `);
                     }
-                    statusDiv.innerHTML = statusHtml;
+                    statusDiv.innerHTML = html`${statusParts}`;
                     if (count > 0) setTimeout(() => renderParticipantsTab(container, db), 5000);
                 } else {
-                    statusDiv.innerHTML = `<span style="color:#e74c3c">No valid data found in file.</span>`;
+                    statusDiv.innerHTML = html`<span style="color:#e74c3c">No valid data found in file.</span>`;
                 }
             };
             reader.readAsText(fileInput.files[0]);
@@ -240,6 +250,6 @@ export async function renderParticipantsTab(container, db) {
             };
         });
     } catch (e) { 
-        container.innerHTML = `<p class="error">${e.message}</p>`; 
+        renderError(container, e); 
     }
 }

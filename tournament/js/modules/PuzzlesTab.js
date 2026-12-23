@@ -1,4 +1,5 @@
 import { PUZZLES_COLLECTION, CONFIG_COLLECTION } from './Constants.js';
+import { html, renderError } from './Utils.js';
 
 /**
  * Renders the Puzzles management tab.
@@ -27,7 +28,7 @@ export async function renderPuzzlesTab(container, db) {
 
         Promise.all(checkQueries).catch(err => {
             if (err.message && err.message.includes('index') && window.TournamentLeaderboard) {
-                indexCheckContainer.innerHTML = `<div class="admin-card" style="border: 2px solid #e74c3c;">
+                indexCheckContainer.innerHTML = html`<div class="admin-card" style="border: 2px solid #e74c3c;">
                     <h3 style="color:#e74c3c; border-bottom-color:#e74c3c;">Database Index Missing</h3>
                     ${window.TournamentLeaderboard.formatError(err)}
                 </div>`;
@@ -38,28 +39,22 @@ export async function renderPuzzlesTab(container, db) {
         const puzzles = [];
         querySnapshot.forEach(doc => puzzles.push({ id: doc.id, ...doc.data() }));
 
-        let listHtml = `<div class="admin-list">`;
-
-        if (puzzles.length === 0) {
-            listHtml += '<div class="empty-state">No puzzles found.</div>';
-        } else {
-            puzzles.forEach(puzzle => {
-                listHtml += `
-                    <div class="list-item">
-                        <div class="list-item-info">
-                            <h4>#${puzzle.puzzleNumber}: ${puzzle.name} ${puzzle.isWarmup ? '<span class="warmup-tag">(Warm-up)</span>' : ''}</h4>
-                            <p>Author: ${puzzle.author} | Status: <strong>${puzzle.status}</strong></p>
-                        </div>
-                        <div class="list-item-actions">
-                            <button class="secondary-btn btn-sm preview-puzzle-btn" data-id="${puzzle.id}">Preview</button>
-                            <button class="secondary-btn btn-sm edit-puzzle-btn" data-id="${puzzle.id}">Edit</button>
-                            <button class="secondary-btn btn-sm btn-danger delete-puzzle-btn" data-id="${puzzle.id}">Delete</button>
-                        </div>
+        const items = puzzles.length === 0
+            ? html`<div class="empty-state">No puzzles found.</div>`
+            : puzzles.map(puzzle => html`
+                <div class="list-item">
+                    <div class="list-item-info">
+                        <h4>#${puzzle.puzzleNumber}: ${puzzle.name} ${puzzle.isWarmup ? html`<span class="warmup-tag">(Warm-up)</span>` : ''}</h4>
+                        <p>Author: ${puzzle.author} | Status: <strong>${puzzle.status}</strong></p>
                     </div>
-                `;
-            });
-        }
-        listContainer.innerHTML = listHtml + '</div>';
+                    <div class="list-item-actions">
+                        <button class="secondary-btn btn-sm preview-puzzle-btn" data-id="${puzzle.id}">Preview</button>
+                        <button class="secondary-btn btn-sm edit-puzzle-btn" data-id="${puzzle.id}">Edit</button>
+                        <button class="secondary-btn btn-sm btn-danger delete-puzzle-btn" data-id="${puzzle.id}">Delete</button>
+                    </div>
+                </div>
+            `);
+        listContainer.innerHTML = html`<div class="admin-list">${items}</div>`;
 
         container.querySelector('#addPuzzleBtn').onclick = () => renderPuzzleForm(container, db);
 
@@ -99,7 +94,7 @@ export async function renderPuzzlesTab(container, db) {
             };
         });
     } catch (e) {
-        container.innerHTML = `<p class="error">${e.message}</p>`;
+        renderError(container, e);
     }
 }
 
@@ -111,7 +106,7 @@ async function renderPuzzleForm(container, db, puzzle = null) {
         if (divDoc.exists) divisions = [...divDoc.data().list, 'default'];
     } catch (e) {}
 
-    let html = `
+    container.innerHTML = html`
         <div class="admin-card">
             <h3>${isEdit ? 'Edit' : 'Add'} Puzzle</h3>
             <form id="puzzleForm">
@@ -145,20 +140,19 @@ async function renderPuzzleForm(container, db, puzzle = null) {
                         The <strong>default</strong> filename is used for all divisions unless overridden.
                     </div>
                     <div class="division-mapping">
-                        ${divisions.map(div => `
+                        ${divisions.map(div => html`
                             <div class="mapping-row ${div === 'default' ? 'default-row' : ''}" data-division="${div}">
                                 <label>${div}:</label>
                                 <input type="text" name="file_${div}" placeholder="filename.ipuz">
                                 <button type="button" class="secondary-btn btn-sm check-path-btn">Check</button>
                             </div>
-                        `).join('')}
+                        `)}
                     </div>
                 </div>
                 <div class="action-row"><button type="button" id="cancelPuzzleBtn" class="secondary-btn">Cancel</button><button type="submit" class="primary-btn">${isEdit ? 'Update' : 'Create'}</button></div>
             </form>
         </div>
     `;
-    container.innerHTML = html;
 
     const form = container.querySelector('#puzzleForm');
     if (puzzle) {
@@ -350,7 +344,7 @@ function openPuzzlePreview(filename) {
 function showDivisionPreviewModal(puzzle, files) {
     const modalOverlay = document.createElement('div');
     modalOverlay.className = 'modal-overlay';
-    modalOverlay.innerHTML = `
+    modalOverlay.innerHTML = html`
         <div class="edit-score-modal" style="max-width: 450px;">
             <h3>Preview: ${puzzle.name || ('Puzzle #' + puzzle.puzzleNumber)}</h3>
             <!--
@@ -359,12 +353,12 @@ function showDivisionPreviewModal(puzzle, files) {
             </p>
             -->
             <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
-                ${files.map(f => `
+                ${files.map(f => html`
                     <button type="button" class="secondary-btn preview-div-choice-btn" data-file="${f.filename}" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; text-align: left;">
                         <span><strong>${f.division}</strong></span>
                         <span style="font-size: 0.85em; color: #7f8c8d;">${f.filename}</span>
                     </button>
-                `).join('')}
+                `)}
             </div>
             <div class="modal-footer" style="justify-content: flex-end;">
                 <button type="button" class="secondary-btn close-preview-btn">Cancel</button>
