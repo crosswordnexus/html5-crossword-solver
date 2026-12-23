@@ -151,6 +151,9 @@ export function updateCSS(word, selected) {
     root.style.setProperty(varName, brightness < 128 ? "#ffffff" : "#000000");
   };
 
+  setContrastText("--grid-selected-square-text-color", selectedColor);
+  setContrastText("--grid-selected-word-text-color", wordColor);
+
   // Rebus highlight colors
   const rebusStrokeColor = isDark ? '#FFFFFF' : '#000000';
   const rebusCursorColor = '#FFFFFF';
