@@ -9,6 +9,8 @@
   const gridPreview = document.getElementById("gridPreview");
   const cellActions = document.getElementById("cellActions");
   const selectedCellLabel = document.getElementById("selectedCellLabel");
+  const primaryColorEl = document.getElementById("primaryColor");
+  const secondaryColorEl = document.getElementById("secondaryColor");
   const cellColorPicker = document.getElementById("cellColorPicker");
   const colorHistoryEl = document.getElementById("colorHistory");
   const cellImageInput = document.getElementById("cellImageInput");
@@ -18,13 +20,33 @@
   const replaceCirclesCheckbox = document.getElementById("replaceCircles");
   const results = document.getElementById("results");
   const shareLink = document.getElementById("shareLink");
+  const shortenPzButton = document.getElementById("shortenPz");
+  const shortLinkContainer = document.getElementById("shortLinkContainer");
+  const shortLink = document.getElementById("shortLink");
+  const copyShortLinkButton = document.getElementById("copyShortLink");
+  const shortenerStatus = document.getElementById("shortenerStatus");
+  const shortenerDisclosure = document.getElementById("shortenerDisclosure");
   const embedCode = document.getElementById("embedCode");
   const submitCustomization = document.getElementById("submitCustomization");
   const dropZone = document.getElementById("dropZone");
+  const PZ_SHORTENER_ENDPOINT = "https://crossword.nexus/pz/create.php";
+  const OFFICIAL_ORIGIN = "https://crosswordnexus.github.io";
+  const OFFICIAL_PATH_PREFIX = "/html5-crossword-solver/";
+  const canUsePzShortener =
+    window.location.origin === OFFICIAL_ORIGIN &&
+    window.location.pathname.startsWith(OFFICIAL_PATH_PREFIX);
   // Keep the resized asset predictable so shared URLs stay short.
   const CELL_IMAGE_MAX_DIMENSION = 150;
   const CELL_IMAGE_QUALITY = 0.7;
   const CELL_IMAGE_TYPE = "image/jpeg";
+  const SAFE_CELL_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i;
+
+  function sanitizeCellImage(uri) {
+    if (typeof uri !== "string") return null;
+    const trimmed = uri.trim();
+    if (!SAFE_CELL_IMAGE_RE.test(trimmed)) return null;
+    return trimmed.replace(/\s+/g, "");
+  }
 
   const LS_KEY = "xwSharerPrefs";
   const COLOR_HISTORY_KEY = "xwSharerColorHistory";
@@ -40,6 +62,55 @@
   let colorHistory = [];
   let cellCustomizations = {};
   let selectedCellKey = null;
+  let primaryPickr = null;
+  let secondaryPickr = null;
+  let cellPickr = null;
+
+  function createColorPicker(el, defaultColor, onSave) {
+    const PickrCtor = typeof globalThis !== "undefined" ? globalThis.Pickr : undefined;
+    if (!PickrCtor || !el) return null;
+    const instance = PickrCtor.create({
+      el,
+      theme: "classic",
+      default: defaultColor,
+      swatches: [
+        DEFAULT_PREFS.primaryColor,
+        DEFAULT_PREFS.secondaryColor,
+        "#ffffff",
+        "#c9c9ca",
+        "#a8dadc",
+        "#b5e48c",
+        "#ffd166",
+        "#f4a261"
+      ],
+      components: {
+        preview: true,
+        opacity: false,
+        hue: true,
+        interaction: {
+          hex: true,
+          rgba: true,
+          input: true,
+          save: true
+        }
+      }
+    });
+    if (typeof onSave === "function") {
+      instance.on("save", (color, inst) => onSave(color, inst));
+    }
+    return instance;
+  }
+
+  function getPickrHex(pickr, fallback) {
+    if (!pickr) return fallback;
+    const color = pickr.getColor();
+    return color ? color.toHEXA().toString() : fallback;
+  }
+
+  function setPickrHex(pickr, color) {
+    if (!pickr || !color) return;
+    pickr.setColor(color, true);
+  }
 
   // Convert a hex or rgba color string into an RGB object for brightness calculations.
   function hexToRgb(hex) {
@@ -90,16 +161,16 @@
     } catch (err) {
       console.warn("Could not load prefs:", err);
     }
-    document.getElementById("primaryColor").value = prefs.primaryColor;
-    document.getElementById("secondaryColor").value = prefs.secondaryColor;
+    setPickrHex(primaryPickr, prefs.primaryColor);
+    setPickrHex(secondaryPickr, prefs.secondaryColor);
     replaceCirclesCheckbox.checked = prefs.replaceCircles;
   }
 
   // Persist control state so the user’s next visit sees the same defaults.
   function savePrefs() {
     const prefs = {
-      primaryColor: document.getElementById("primaryColor").value || DEFAULT_PREFS.primaryColor,
-      secondaryColor: document.getElementById("secondaryColor").value || DEFAULT_PREFS.secondaryColor,
+      primaryColor: getPickrHex(primaryPickr, DEFAULT_PREFS.primaryColor),
+      secondaryColor: getPickrHex(secondaryPickr, DEFAULT_PREFS.secondaryColor),
       replaceCircles: replaceCirclesCheckbox.checked
     };
     try {
@@ -277,7 +348,7 @@
     const customization = cellCustomizations[selectedCellKey] || {};
     customization.color = color;
     cellCustomizations[selectedCellKey] = customization;
-    cellColorPicker.value = color;
+    setPickrHex(cellPickr, color);
     rebuildWorkingPuzzle();
     if (updateHistory) {
       updateColorHistory(color);
@@ -298,7 +369,7 @@
   function selectCell(cellKey) {
     selectedCellKey = cellKey;
     const customization = cellCustomizations[cellKey];
-    cellColorPicker.value = (customization && customization.color) || "#ffffff";
+    setPickrHex(cellPickr, (customization && customization.color) || "#ffffff");
     cellActions.classList.remove("hidden");
     updateSelectedCellLabel();
     renderGridPreview();
@@ -368,8 +439,9 @@
 
         const baseFill = cell && cell["background-color"] ? cell["background-color"] : (cell && cell.type === "block" ? "#111" : "#ffffff");
         cellEl.style.backgroundColor = baseFill;
-        if (cell && cell.image) {
-          cellEl.style.backgroundImage = `url(${cell.image})`;
+        const safeImage = cell ? sanitizeCellImage(cell.image) : null;
+        if (safeImage) {
+          cellEl.style.backgroundImage = `url("${safeImage}")`;
           cellEl.style.backgroundSize = "cover";
           cellEl.style.backgroundPosition = "center";
         } else {
@@ -410,6 +482,13 @@
     }
   }
 
+  function resetShortenerOutput() {
+    shortLink.value = "";
+    shortLinkContainer.classList.add("hidden");
+    shortenerStatus.textContent = "";
+    shortenerStatus.classList.remove("error");
+  }
+
   function setupPuzzle(xw) {
     originalPuzzle = xw;
     cellCustomizations = {};
@@ -417,6 +496,7 @@
     cellActions.classList.add("hidden");
     gridCustomization.classList.remove("hidden");
     results.classList.add("hidden");
+    resetShortenerOutput();
     const title = xw.metadata && xw.metadata.title ? xw.metadata.title : "Untitled";
     const author = xw.metadata && xw.metadata.author ? ` by ${xw.metadata.author}` : "";
     status.textContent = `✅ "${title}"${author}`;
@@ -494,7 +574,7 @@
   });
 
   chooseCellColorButton.addEventListener("click", () => {
-    applyColorToActiveCell(cellColorPicker.value);
+    applyColorToActiveCell(getPickrHex(cellPickr, "#ffffff"));
   });
 
   cellImageInput.addEventListener("change", async () => {
@@ -517,7 +597,7 @@
   clearCellOverrides.addEventListener("click", () => {
     if (!selectedCellKey) return;
     delete cellCustomizations[selectedCellKey];
-    cellColorPicker.value = "#ffffff";
+    setPickrHex(cellPickr, "#ffffff");
     rebuildWorkingPuzzle();
     updateSelectedCellLabel();
   });
@@ -531,7 +611,7 @@
         delete cellCustomizations[selectedCellKey];
       }
     }
-    cellColorPicker.value = "#ffffff";
+    setPickrHex(cellPickr, "#ffffff");
     rebuildWorkingPuzzle();
     updateSelectedCellLabel();
   });
@@ -540,8 +620,8 @@
 
   submitCustomization.addEventListener("click", () => {
     if (!originalPuzzle) return;
-    const primary = document.getElementById("primaryColor").value;
-    const secondary = document.getElementById("secondaryColor").value;
+    const primary = getPickrHex(primaryPickr, DEFAULT_PREFS.primaryColor);
+    const secondary = getPickrHex(secondaryPickr, DEFAULT_PREFS.secondaryColor);
     const shade = replaceCirclesCheckbox.checked;
     savePrefs();
     rebuildWorkingPuzzle();
@@ -558,6 +638,14 @@
     const playUrl = `${baseUrl}?config=${configB64}#${encoded}`;
     shareLink.value = playUrl;
     embedCode.value = `<iframe allowfullscreen="true" height="600" width="100%" style="border:none;width: 100% !important;position: static;display: block !important;margin: 0 !important;" src="${playUrl}"></iframe>`;
+    resetShortenerOutput();
+    if (canUsePzShortener) {
+      shortenPzButton.classList.remove("hidden");
+      shortenerDisclosure.classList.remove("hidden");
+    } else {
+      shortenPzButton.classList.add("hidden");
+      shortenerDisclosure.classList.add("hidden");
+    }
     results.classList.remove("hidden");
   });
 
@@ -588,30 +676,40 @@
   }
 
   document.getElementById("copyLink").onclick = e => copyText(shareLink, e.target);
+  copyShortLinkButton.onclick = e => copyText(shortLink, e.target);
   document.getElementById("copyEmbed").onclick = e => copyText(embedCode, e.target);
 
-  const openShortBtn = document.createElement("button");
-  openShortBtn.textContent = "Open in Shortener (da.gd)";
-  document.getElementById("copyLink").insertAdjacentElement("afterend", openShortBtn);
-
-  openShortBtn.onclick = () => {
+  shortenPzButton.onclick = async () => {
+    if (!canUsePzShortener) return;
     const longUrl = shareLink.value.trim();
     if (!longUrl) {
-      status.textContent = "Please generate a link first.";
+      shortenerStatus.textContent = "Please generate a link first.";
+      shortenerStatus.classList.add("error");
       return;
     }
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "https://da.gd/shorten";
-    form.target = "_blank";
-    form.style.display = "none";
-    const input = document.createElement("input");
-    input.name = "url";
-    input.value = longUrl;
-    form.appendChild(input);
-    document.body.appendChild(form);
-    form.submit();
-    form.remove();
+
+    shortenPzButton.disabled = true;
+    shortenerStatus.classList.remove("error");
+    shortenerStatus.textContent = "Creating short link...";
+    try {
+      const response = await fetch(PZ_SHORTENER_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: longUrl })
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || typeof data.short_url !== "string") {
+        throw new Error((data && data.error) || `Request failed (${response.status})`);
+      }
+      shortLink.value = data.short_url;
+      shortLinkContainer.classList.remove("hidden");
+      shortenerStatus.textContent = "";
+    } catch (err) {
+      shortenerStatus.textContent = `Could not create short link: ${err.message}`;
+      shortenerStatus.classList.add("error");
+    } finally {
+      shortenPzButton.disabled = false;
+    }
   };
 
   ["dragenter", "dragover", "dragleave", "drop"].forEach(eventName => {
@@ -632,6 +730,20 @@
     if (!file) return;
     fileInput.files = e.dataTransfer.files;
     await loadPuzzleFile(file);
+  });
+
+  primaryPickr = createColorPicker(primaryColorEl, DEFAULT_PREFS.primaryColor, (_color, instance) => {
+    savePrefs();
+    instance.hide();
+  });
+  secondaryPickr = createColorPicker(secondaryColorEl, DEFAULT_PREFS.secondaryColor, (_color, instance) => {
+    savePrefs();
+    instance.hide();
+  });
+  cellPickr = createColorPicker(cellColorPicker, "#ffffff", (color, instance) => {
+    if (!color) return;
+    applyColorToActiveCell(color.toHEXA().toString());
+    instance.hide();
   });
 
   loadPrefs();

@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Crossword Sharing | Crossword Nexus</title>
 
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@simonwep/pickr@1.9.0/dist/themes/classic.min.css" />
     <link rel="stylesheet" href="share.css" />
 </head>
 
@@ -16,14 +17,16 @@
     This page lets you turn a crossword file into a shareable link or an embeddable iframe you can post anywhere.
   </p>
   <p>
-    Everything happens right here in your browser — nothing gets uploaded or stored online.
+    Direct links work right here in your browser — nothing gets uploaded or stored online unless you choose to create a short link.
   </p>
   <details>
     <summary>Learn more</summary>
     Choose a puzzle file (<code>.puz</code>, <code>.jpz</code>, <code>.ipuz</code>, or <code>.cfp</code>) and this page will read it locally
     using JavaScript. Once loaded, you can customize colors, replace circles with shading,
     and instantly generate a link or embed code to share the puzzle however you'd like.
-    We don't have a terms of service because we don’t store files, track usage, or keep logs of any kind.
+    Direct links and embed codes stay 100% in your browser; if you use the optional
+    shortener, an encrypted version of the link is stored on
+    <code>crossword.nexus</code> (see <a href="https://crossword.nexus/pz/terms.php" target="_blank" rel="noopener noreferrer">Terms</a>).
   </details>
 
   <details id="fileUploadDetails" open>
@@ -38,14 +41,14 @@
   <!-- Grouped appearance controls -->
   <div id="customization" class="hidden customization">
     <h3>Customize your puzzle appearance</h3>
-    <label>
-      Primary color:
-      <input type="color" id="primaryColor" value="#FEE300" />
-    </label>
-    <label>
-      Secondary color:
-      <input type="color" id="secondaryColor" value="#FF4136" />
-    </label>
+    <div class="color-field">
+      <span>Primary color:</span>
+      <div id="primaryColor"></div>
+    </div>
+    <div class="color-field">
+      <span>Secondary color:</span>
+      <div id="secondaryColor"></div>
+    </div>
     <label>
       <input type="checkbox" id="replaceCircles" />
       Replace circles with shade
@@ -58,11 +61,11 @@
         <div>
           <strong id="selectedCellLabel"></strong>
         </div>
-        <label>
-          Pick a color:
-          <input type="color" id="cellColorPicker" value="#ffffff" />
+        <div class="cell-color-row">
+          <span>Pick a color:</span>
+          <div id="cellColorPicker"></div>
           <button type="button" id="chooseCellColor">Choose</button>
-        </label>
+        </div>
         <div id="colorHistory" class="color-history" aria-label="Recently used colors"></div>
         <label>
           Upload an image:
@@ -81,16 +84,32 @@
   <div id="results" class="hidden">
     <h3>Shareable Link:</h3>
     <textarea id="shareLink" rows="2" readonly></textarea>
-    <button id="copyLink">Copy Link</button>
+    <div class="share-actions">
+      <button type="button" id="copyLink">Copy Link</button>
+      <button type="button" id="shortenPz" class="hidden">Shorten Link (crossword.nexus)</button>
+    </div>
+
+    <div id="shortLinkContainer" class="hidden">
+      <h3>Short Link:</h3>
+      <textarea id="shortLink" rows="1" readonly></textarea>
+      <div class="share-actions">
+        <button type="button" id="copyShortLink">Copy Short Link</button>
+      </div>
+    </div>
+    <p id="shortenerStatus" class="shortener-status" aria-live="polite"></p>
+    <p id="shortenerDisclosure" class="shortener-disclosure hidden">
+      Direct links stay client-side in your browser. Creating a <code>crossword.nexus/pz/</code> short link sends and stores an encrypted version of the URL on <code>crossword.nexus</code>, is accessible to anyone with the link, and should not contain PII. See <a href="https://crossword.nexus/pz/terms.php" target="_blank" rel="noopener noreferrer">Terms</a>.
+    </p>
 
     <h3>Embed (iframe):</h3>
     <textarea id="embedCode" rows="3" readonly></textarea>
-    <button id="copyEmbed">Copy Embed Code</button>
+    <button type="button" id="copyEmbed">Copy Embed Code</button>
   </div>
 
   <script src="./lib/jscrossword_combined.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/compressorjs/1.1.1/compressor.min.js" integrity="sha512-VaRptAfSxXFAv+vx33XixtIVT9A/9unb1Q8fp63y1ljF+Sbka+eMJWoDAArdm7jOYuLQHVx5v60TQ+t3EA8weA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
+  <script src="https://cdn.jsdelivr.net/npm/@simonwep/pickr@1.9.0/dist/pickr.min.js"></script>
   <script src="./share.js"></script>
 </body>
 

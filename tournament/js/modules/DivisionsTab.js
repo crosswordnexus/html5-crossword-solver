@@ -1,4 +1,5 @@
 import { CONFIG_COLLECTION } from './Constants.js';
+import { html, renderError } from './Utils.js';
 
 /**
  * Renders the Divisions management tab.
@@ -11,18 +12,18 @@ export async function renderDivisionsTab(container, db) {
         let list = doc.exists ? doc.data().list : ['Easier', 'Harder', 'Pairs'];
 
         function updateUI() {
-            let html = `
+            container.innerHTML = html`
                 <div class="admin-card">
                     <h3>Manage Divisions</h3>
                     <p style="font-size: 0.9em; color: #666; margin-bottom: 15px;">
                         Changes here will only take effect once you click <strong>Save Changes</strong>.
                     </p>
                     <div id="divisionList" class="admin-list" style="box-shadow:none; border:1px solid #eee">
-                    ${list.map((div, index) => `
+                    ${list.map((div, index) => html`
                         <div class="list-item" style="gap: 10px;">
                             <input type="text" class="edit-division-input" data-index="${index}" value="${div}" style="flex-grow: 1; padding: 5px 10px; border: 1px solid #ddd; border-radius: 4px;">
                             <button class="secondary-btn btn-sm btn-danger remove-div-btn" data-index="${index}">Remove</button>
-                        </div>`).join('')}
+                        </div>`)}
                     </div>
                     <div class="form-group" style="margin-top:20px; display:flex; gap:10px;">
                         <input type="text" id="newDivisionName" placeholder="New division name">
@@ -32,8 +33,6 @@ export async function renderDivisionsTab(container, db) {
                         <button id="saveDivisionsBtn" class="primary-btn btn-success">Save Changes</button>
                     </div>
                 </div>`;
-
-            container.innerHTML = html;
 
             // Sync input changes back to our local list
             container.querySelectorAll('.edit-division-input').forEach(input => {
@@ -79,6 +78,6 @@ export async function renderDivisionsTab(container, db) {
 
         updateUI();
     } catch (e) { 
-        container.innerHTML = `<p class="error">${e.message}</p>`; 
+        renderError(container, e); 
     }
 }
